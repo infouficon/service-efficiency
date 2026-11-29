@@ -327,23 +327,6 @@ export interface ModelChoice {
   sub?: string;
 }
 
-/** Formats a numeric price to Thai Baht currency string (e.g. ฿37,900) */
-export function formatPrice(price: number | null | undefined): string | null {
-  if (typeof price !== 'number' || Number.isNaN(price) || price <= 0)
-    return null;
-  return `฿${price.toLocaleString('th-TH')}`;
-}
-
-/** D199: the lowest label price among these SKUs ("starting from"), or null when none has one. */
-export function lowestPrice(skus: readonly CatalogSku[]): number | null {
-  let low: number | null = null;
-  for (const s of skus) {
-    const p = typeof s.price === 'number' && Number.isFinite(s.price) && s.price > 0 ? s.price : null;
-    if (p !== null && (low === null || p < low)) low = p;
-  }
-  return low;
-}
-
 /** The newest numeric UPC of a model (UPC-A / EAN / GTIN), as a number for ordering; 0 when it has none (e.g. a CTO Mac). */
 function newestUpc(model: CatalogModel): number {
   return Math.max(0, ...model.skus.map((s) => (/^\d{12,14}$/.test(s.upc?.trim() ?? '') ? Number(s.upc) : 0)));

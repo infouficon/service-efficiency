@@ -2,12 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { distinct } from './workflow';
 import {
-  formatPrice,
   getMacType,
   getSkuAttribute,
   isOutOfStock,
   isUnlimited,
-  lowestPrice,
   MAC_TYPES,
   resolveColorHex,
   sortWattageOptions,
@@ -17,6 +15,7 @@ import {
   type ModelChoice,
   type Picked,
 } from './catalog';
+import { formatBaht, fromPriceText } from './price';
 import type { Category, CategoryAttributeSpec } from '../../types/session';
 import { api } from '../../services/api';
 
@@ -38,12 +37,6 @@ function getOptionStockText(skusForOption: CatalogSku[]): { text: string; outOfS
   );
   if (totalStock > 0) return { text: `เหลือ ${totalStock} ชิ้น`, outOfStock: false };
   return { text: 'พร้อมขาย', outOfStock: false };
-}
-
-/** D199: "เริ่มต้น ฿x" from the lowest label price of these SKUs; empty when none has a price. */
-function fromPriceText(skus: readonly CatalogSku[]): string {
-  const text = formatPrice(lowestPrice(skus));
-  return text ? `เริ่มต้น ${text}` : '';
 }
 
 const isColorSpec = (spec: CategoryAttributeSpec) =>
@@ -599,7 +592,7 @@ export function SkuPicker({
                     <span className="spec-option-title">{s.name} ({s.sku})</span>
                     <span className={`spec-option-sub ${isOutOfStock(s) ? 'out-of-stock' : ''}`}>
                       {stockText(s)}
-                      {formatPrice(s.price) && <span className="price-note">{formatPrice(s.price)}</span>}
+                      {formatBaht(s.price) && <span className="price-note">{formatBaht(s.price)}</span>}
                     </span>
                   </button>
                 ))}
@@ -622,9 +615,9 @@ export function SkuPicker({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '0.85rem', color: '#64748b' }}>รหัส SKU:</span>
                 <code style={{ fontSize: '0.9rem', fontWeight: 600 }}>{singleResolvedSku.sku}</code>
-                {formatPrice(singleResolvedSku.price) && (
+                {formatBaht(singleResolvedSku.price) && (
                   <span className="price-note inline" title="ราคาป้ายใน U•POS (จาก warroom)">
-                    {formatPrice(singleResolvedSku.price)}
+                    {formatBaht(singleResolvedSku.price)}
                   </span>
                 )}
               </div>

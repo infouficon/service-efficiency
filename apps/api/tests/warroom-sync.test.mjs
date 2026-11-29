@@ -618,6 +618,28 @@ test('errors never carry a connection string', () => {
   );
 });
 
+test('label price: positive numbers only, rounded to satang; the lowest per part, keyed like SKU codes (D199)', () => {
+  assert.equal(wr.priceOf('52900'), 52900);
+  assert.equal(wr.priceOf(2290.505), 2290.51);
+  for (const bad of [null, undefined, '', '  ', 'abc', 0, -5, Number.NaN, Infinity, 1e8])
+    assert.equal(wr.priceOf(bad), null, String(bad));
+  const row = (partNo, branchCode, price) => ({ partNo, branchCode, price });
+  const map = wr.pricesByPart([
+    row('MJXQ4ZP/A', 'IS-TA', 52900),
+    row('mjxq4zp/a ', 'US-SW', 52900),
+    row('AVC004btBK', 'IS-TA', 2490),
+    row('AVC004btBK', 'IS-FI', 2290),
+    row('NOPRICE/A', 'IS-TA', null),
+  ]);
+  assert.deepEqual(
+    [...map.entries()].sort(),
+    [
+      ['avc004btbk', 2290],
+      ['mjxq4zp/a', 52900],
+    ],
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Real MySQL for SES + a Postgres stub playing warroom's mart.stock_mv
 // ---------------------------------------------------------------------------
@@ -1242,6 +1264,47 @@ test('warroom sync: shadow then on, availability, guards, against real databases
         'hand-made SKUs stay editable',
       );
     });
+
+    await t.test(
+      'label prices (D199): an older stock_mv without price_sell still syncs; then warroom prices win, unchanged ones are not rewritten, a missing one keeps the last',
+      async () => {
+        const before = await run();
+        assert.equal(before.data.ok, true, before.data.error);
+        assert.deepEqual(before.data.summary.prices, { priced: 0, updated: 0 }, 'no price_sell column yet');
+        const sku1row = await db.productSku.findUnique({ where: { sku: P1 } });
+        await db.productSku.update({ where: { id: sku1row.id }, data: { price: 1 } }); // a price someone typed
+        await stub.query('ALTER TABLE mart.stock_mv ADD COLUMN price_sell numeric');
+        try {
+          await stub.query('UPDATE mart.stock_mv SET price_sell = 32900 WHERE product_model = $1 AND branch_code = $2', [P1, B1]);
+          await stub.query('UPDATE mart.stock_mv SET price_sell = 0 WHERE product_model = $1 AND branch_code = $2', [P1, B2]);
+          await stub.query('UPDATE mart.stock_mv SET price_sell = 990.5 WHERE product_model = $1', [P2]);
+          let res = await run();
+          assert.equal(res.data.ok, true, res.data.error);
+          assert.deepEqual(res.data.summary.prices, { priced: 2, updated: 2 });
+          assert.equal((await staffSku(P1)).price, 32900, 'warroom wins over the typed price; a 0 elsewhere is ignored');
+          const dbPrice = async (code) => {
+            const row = await db.productSku.findUnique({ where: { sku: code } });
+            return row.price === null ? null : Number(row.price);
+          };
+          assert.equal(await dbPrice(P2), 990.5);
+          res = await run();
+          assert.deepEqual(res.data.summary.prices, { priced: 2, updated: 0 }, 'nothing rewritten when nothing changed');
+          const dry = await run('?dryRun=true');
+          await stub.query('UPDATE mart.stock_mv SET price_sell = 33900 WHERE product_model = $1', [P1]);
+          const dry2 = await run('?dryRun=true');
+          assert.deepEqual(dry.data.summary.prices, { priced: 2, updated: 0 });
+          assert.deepEqual(dry2.data.summary.prices, { priced: 2, updated: 1 }, 'a dry run counts the change');
+          assert.equal((await staffSku(P1)).price, 32900, '...and writes nothing');
+          await stub.query('UPDATE mart.stock_mv SET price_sell = NULL WHERE product_model = $1', [P2]);
+          res = await run();
+          assert.deepEqual(res.data.summary.prices, { priced: 1, updated: 1 });
+          assert.equal((await staffSku(P1)).price, 33900);
+          assert.equal(await dbPrice(P2), 990.5, 'no warroom price: the last one stays');
+        } finally {
+          await stub.query('ALTER TABLE mart.stock_mv DROP COLUMN IF EXISTS price_sell');
+        }
+      },
+    );
 
     await t.test(
       'a part warroom no longer lists at a reported branch becomes 0; a newer snapshot clears the missing-report override',

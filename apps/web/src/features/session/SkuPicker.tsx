@@ -2,10 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { distinct } from './workflow';
 import {
+  formatPrice,
   getMacType,
   getSkuAttribute,
   isOutOfStock,
   isUnlimited,
+  lowestPrice,
   MAC_TYPES,
   resolveColorHex,
   sortWattageOptions,
@@ -36,6 +38,12 @@ function getOptionStockText(skusForOption: CatalogSku[]): { text: string; outOfS
   );
   if (totalStock > 0) return { text: `เหลือ ${totalStock} ชิ้น`, outOfStock: false };
   return { text: 'พร้อมขาย', outOfStock: false };
+}
+
+/** D199: "เริ่มต้น ฿x" from the lowest label price of these SKUs; empty when none has a price. */
+function fromPriceText(skus: readonly CatalogSku[]): string {
+  const text = formatPrice(lowestPrice(skus));
+  return text ? `เริ่มต้น ${text}` : '';
 }
 
 const isColorSpec = (spec: CategoryAttributeSpec) =>
@@ -367,12 +375,16 @@ export function SkuPicker({
                 </label>
               )}
               <div className="model-list" role="group" aria-labelledby={labelId}>
-                {shown.map((m) => (
-                  <button type="button" key={m.key} className="model-option" onClick={() => pickModel(m)}>
-                    <strong>{m.model.name}</strong>
-                    {m.sub && <small>{m.sub}</small>}
-                  </button>
-                ))}
+                {shown.map((m) => {
+                  const from = fromPriceText(m.model.skus);
+                  return (
+                    <button type="button" key={m.key} className="model-option" onClick={() => pickModel(m)}>
+                      <strong>{m.model.name}</strong>
+                      {m.sub && <small>{m.sub}</small>}
+                      {from && <small className="price-note">{from}</small>}
+                    </button>
+                  );
+                })}
                 {shown.length === 0 && <p className="muted">ไม่พบรุ่นที่ค้นหา</p>}
               </div>
             </>
@@ -545,6 +557,9 @@ export function SkuPicker({
                           <span className="spec-option-title">{opt}</span>
                           <span className={`spec-option-sub ${stockInfo.outOfStock ? 'out-of-stock' : ''}`}>
                             {stockInfo.text}
+                            {!stockInfo.outOfStock && fromPriceText(matchingSkus) && (
+                              <span className="price-note">{fromPriceText(matchingSkus)}</span>
+                            )}
                           </span>
                         </button>
                       );
@@ -584,6 +599,7 @@ export function SkuPicker({
                     <span className="spec-option-title">{s.name} ({s.sku})</span>
                     <span className={`spec-option-sub ${isOutOfStock(s) ? 'out-of-stock' : ''}`}>
                       {stockText(s)}
+                      {formatPrice(s.price) && <span className="price-note">{formatPrice(s.price)}</span>}
                     </span>
                   </button>
                 ))}
@@ -606,6 +622,11 @@ export function SkuPicker({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '0.85rem', color: '#64748b' }}>รหัส SKU:</span>
                 <code style={{ fontSize: '0.9rem', fontWeight: 600 }}>{singleResolvedSku.sku}</code>
+                {formatPrice(singleResolvedSku.price) && (
+                  <span className="price-note inline" title="ราคาป้ายใน U•POS (จาก warroom)">
+                    {formatPrice(singleResolvedSku.price)}
+                  </span>
+                )}
               </div>
               <span
                 className={`status-tag ${isOutOfStock(singleResolvedSku) ? 'status-danger' : 'status-success'}`}

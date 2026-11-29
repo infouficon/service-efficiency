@@ -75,6 +75,8 @@ export interface WarroomRow {
   ready: number;
   transfer: number;
   snapshotAt: Date;
+  /** D199: warroom `price_sell` (U•POS label price, FileMaker `ProductStore::Price_Sell`); null when absent, zero or not a number */
+  price: number | null;
 }
 export interface CatalogItem {
   partNo: string;
@@ -136,6 +138,13 @@ export interface WarroomSummary {
     zeroedRows: number;
     readyUnits: number;
     transferUnits: number;
+  };
+  /** D199: label prices copied into `ProductSku.price` (mode `on` only) */
+  prices: {
+    /** SKUs whose part has a warroom price */
+    priced: number;
+    /** of those, how many got a new price in this run (or would, in a dry run) */
+    updated: number;
   };
 }
 /** What "clear the old catalog and queue history" removes (D72): shown first, then done only on a typed confirmation. */
@@ -906,11 +915,12 @@ export const SERIAL_VIEW_COLUMNS = [
 /** `%` and `_` typed by a person must not act as wildcards in the "branches that look like this" hint. */
 export const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-const rowsSql = (withAttrs: boolean) => `
+const rowsSql = (withAttrs: boolean, withPrice: boolean) => `
   SELECT s.branch_code, s.product_model AS part_no, s.product_upc AS upc,
          max(s.product_name) AS product_name, max(s.product_cat) AS cat,
          max(s.product_subcat) AS subcat, max(s.product_subsubcat) AS subsubcat,
          ${withAttrs ? 'max(s.capacity) AS capacity, max(s.color) AS color,' : 'NULL::text AS capacity, NULL::text AS color,'}
+         ${withPrice ? 'min(s.price_sell) FILTER (WHERE s.price_sell > 0)::float8 AS price,' : 'NULL::float8 AS price,'}
          COALESCE(sum(s.qty) FILTER (WHERE s.stock_type = 'ready'), 0)::int AS ready,
          COALESCE(sum(s.qty) FILTER (WHERE s.stock_type = 'transfer'), 0)::int AS transfer,
          max(s.snapshot_at)::timestamptz AS snapshot_at
@@ -940,7 +950,31 @@ function toRow(r: RawRow): WarroomRow | null {
     ready: Math.max(0, Number(r.ready) || 0),
     transfer: Math.max(0, Number(r.transfer) || 0),
     snapshotAt: snap,
+    price: priceOf(r.price),
   };
+}
+
+/** A usable label price: a positive finite number, rounded to satang and small enough for DECIMAL(10,2); else null. */
+export function priceOf(v: unknown): number | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n >= 1e8) return null;
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * D199: one label price per part (keyed like the SKU codes, trimmed and lower-cased): the lowest positive price
+ * warroom reports for it in any branch. Warroom has one price per part for almost every part (5,221 of 5,225 on
+ * 2026-11-29); the lowest of the few that differ is what a "starting from" price should show.
+ */
+export function pricesByPart(rows: WarroomRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (r.price === null) continue;
+    const key = r.partNo.trim().toLowerCase();
+    const was = out.get(key);
+    if (was === undefined || r.price < was) out.set(key, r.price);
+  }
+  return out;
 }
 
 export interface Peek {
@@ -990,15 +1024,22 @@ export function fingerprint(rows: number, qty: number): string {
 }
 
 export async function readRows(url: string): Promise<WarroomRow[]> {
-  const run = (withAttrs: boolean) =>
-    withWarroom(url, (c) => c.query<RawRow>(rowsSql(withAttrs)));
+  const run = (withAttrs: boolean, withPrice: boolean) =>
+    withWarroom(url, (c) => c.query<RawRow>(rowsSql(withAttrs, withPrice)));
+  // An older stock_mv without `price_sell` (D199), or also without the capacity/color columns, still works without them.
+  const tries: [boolean, boolean][] = [
+    [true, true],
+    [true, false],
+    [false, false],
+  ];
   let res;
-  try {
-    res = await run(true);
-  } catch (error) {
-    // An older stock_mv without the capacity/color columns still works (without those attributes).
-    if ((error as { code?: string }).code !== '42703') throw error;
-    res = await run(false);
+  for (let i = 0; ; i += 1) {
+    try {
+      res = await run(...tries[i]);
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '42703' || i === tries.length - 1) throw error;
+    }
   }
   const rows: WarroomRow[] = [];
   for (const raw of res.rows) {
@@ -1197,7 +1238,7 @@ export class WarroomSyncService
         },
       });
       this.log.log(
-        `warroom sync ${options.dryRun ? '(dry run) ' : ''}done: ${summary.rows} rows, ${summary.parts} parts, stock rows ${summary.stock.updatedRows}, catalog +${summary.catalog.created}`,
+        `warroom sync ${options.dryRun ? '(dry run) ' : ''}done: ${summary.rows} rows, ${summary.parts} parts, stock rows ${summary.stock.updatedRows}, catalog +${summary.catalog.created}, prices ~${summary.prices.updated}`,
       );
     } catch (error) {
       const message = safeMessage(error);
@@ -1357,6 +1398,7 @@ export class WarroomSyncService
           .slice(0, NOTE_LIMIT),
       },
       stock: { updatedRows: 0, zeroedRows: 0, readyUnits: 0, transferUnits: 0 },
+      prices: { priced: 0, updated: 0 },
     };
 
     // Stock numbers per (branch, SKU). In `shadow` only SKUs SES already has; in `on` the new ones too.
@@ -1548,7 +1590,44 @@ export class WarroomSyncService
       );
       summary.stock.zeroedRows = Number(zeroed);
     }
+    if (mode === 'on') summary.prices = await this.applyPrices(rows, options.dryRun === true);
     return summary;
+  }
+
+  /**
+   * D199: copy warroom's label price into `ProductSku.price`. Warroom wins over a price ADMIN typed for the same part
+   * code; a SKU whose part warroom does not price (or prices 0) keeps what it has. Only changed prices are written.
+   */
+  private async applyPrices(
+    rows: WarroomRow[],
+    dryRun: boolean,
+  ): Promise<{ priced: number; updated: number }> {
+    const byPart = pricesByPart(rows);
+    if (byPart.size === 0) return { priced: 0, updated: 0 };
+    const skus = await this.prisma.productSku.findMany({
+      select: { id: true, sku: true, price: true },
+    });
+    const changes = new Map<number, string[]>();
+    let priced = 0;
+    let updated = 0;
+    for (const s of skus) {
+      const price = byPart.get(norm(s.sku));
+      if (price === undefined) continue;
+      priced += 1;
+      if (s.price !== null && Number(s.price) === price) continue;
+      updated += 1;
+      const ids = changes.get(price);
+      if (ids) ids.push(s.id);
+      else changes.set(price, [s.id]);
+    }
+    if (!dryRun)
+      for (const [price, ids] of changes)
+        for (let i = 0; i < ids.length; i += CHUNK)
+          await this.prisma.productSku.updateMany({
+            where: { id: { in: ids.slice(i, i + CHUNK) } },
+            data: { price },
+          });
+    return { priced, updated };
   }
 
   private async upsertCatalog(

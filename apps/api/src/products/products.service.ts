@@ -238,6 +238,7 @@ export class ProductsService implements OnModuleInit {
                 attributes: s.attributes,
                 /** D109: the newest UPC of a model puts it higher in the staff's model list */
                 upc: s.upc,
+                price: s.price != null ? Number(s.price) : null,
                 active: s.active,
                 erpManaged: s.erpManaged,
                 stock: available ?? inv?.stock ?? 0,

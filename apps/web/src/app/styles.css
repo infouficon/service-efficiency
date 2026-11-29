@@ -5491,6 +5491,21 @@ input[aria-invalid='true'] {
   color: var(--color-danger, #dc2626);
 }
 
+/* D199: label price from U•POS (warroom), kept quiet: small, muted, never bolder than the stock text */
+.price-note {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted, #64748b);
+}
+.price-note.inline {
+  display: inline;
+  margin-left: 6px;
+}
+.spec-card-grid.cols-1 .spec-option-sub {
+  text-align: right;
+}
+
 /* Color Swatches Row */
 .spec-swatch-row {
   display: flex;

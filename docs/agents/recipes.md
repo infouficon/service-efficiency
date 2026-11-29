@@ -86,6 +86,7 @@ npm run test               # builds api, then API integration tests, then web un
 ## 6b. Running the API tests without Docker (macOS, Homebrew MariaDB)
 
 Docker is not required; any throwaway MySQL-compatible server on an unused port works (CI/prod are MySQL 8.4; MariaDB returns JSON columns as text, handled in `toDto`):
+(macOS deletes files in `/tmp` that were not touched for ~3 days, which broke a long-running server here twice; a datadir such as `~/.local/share/ses-mariadb` lasts. MariaDB rejects `CAST('[3, 6, 10]' AS JSON)` in `202611100004_payment_card_options`: on a fresh local database apply that seed with the plain string, then `prisma migrate resolve --applied 202611100004_payment_card_options`.)
 ```sh
 mariadb-install-db --no-defaults --datadir=/tmp/ses-mariadb/data --auth-root-authentication-method=normal
 mariadbd --no-defaults --datadir=/tmp/ses-mariadb/data --port=3399 --bind-address=127.0.0.1 --socket=/tmp/ses-mariadb/sock &

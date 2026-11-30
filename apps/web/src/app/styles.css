@@ -5058,7 +5058,7 @@ input[aria-invalid='true'] {
   white-space: nowrap;
   font-size: 14px;
   color: #334155;
-  font-weight: 500;
+  font-weight: 400;
   flex-shrink: 0;
 }
 .picked-model {

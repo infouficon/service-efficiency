@@ -740,7 +740,6 @@ export function AccessoryCategoryPicker({
               >
                 <span className="spec-option-title">{m.name}</span>
                 <span className="spec-option-sub">
-                  {m.skus.length} แบบ
                   {fromPriceText(m.skus) && (
                     <span className="price-note">{fromPriceText(m.skus)}</span>
                   )}

@@ -33,7 +33,7 @@ export function CustomerPurchaseHistoryCard({
         background: '#ffffff',
         border: '1px solid var(--border-color, #e2e8f0)',
         borderRadius: '14px',
-        padding: '16px 20px',
+        padding: '14px 16px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
       }}
     >
@@ -43,6 +43,7 @@ export function CustomerPurchaseHistoryCard({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: '8px',
           cursor: 'pointer',
           userSelect: 'none',
         }}
@@ -54,11 +55,20 @@ export function CustomerPurchaseHistoryCard({
             fontWeight: 600,
             color: 'var(--text-primary, #0f172a)',
             letterSpacing: '0.01em',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
           {maskedPhone}
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            flexShrink: 0,
+          }}
+        >
           <span
             style={{
               display: 'inline-flex',
@@ -67,10 +77,12 @@ export function CustomerPurchaseHistoryCard({
               background: 'var(--primary-subtle, #e8f7f6)',
               color: 'var(--primary-dark, #0d3b39)',
               border: '1px solid rgba(10, 186, 181, 0.25)',
-              padding: '4px 12px',
+              padding: '4px 10px',
               borderRadius: '9999px',
-              fontSize: '12.5px',
+              fontSize: '12px',
               fontWeight: 600,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
             <Check size={14} strokeWidth={2.5} style={{ color: 'var(--primary, #0abab5)' }} />
@@ -87,6 +99,7 @@ export function CustomerPurchaseHistoryCard({
               display: 'inline-flex',
               alignItems: 'center',
               color: '#64748b',
+              flexShrink: 0,
             }}
           >
             {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -108,7 +121,15 @@ export function CustomerPurchaseHistoryCard({
         <span style={{ fontSize: '13.5px', color: '#64748b', fontWeight: 500 }}>
           สินค้าที่เคยซื้อ
         </span>
-        <span style={{ fontSize: '13.5px', color: '#64748b', fontWeight: 500 }}>
+        <span
+          style={{
+            fontSize: '13.5px',
+            color: '#64748b',
+            fontWeight: 500,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
           {items.length} รายการ
         </span>
       </div>
@@ -141,12 +162,21 @@ export function CustomerPurchaseHistoryCard({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   marginBottom: '2px',
+                  gap: '8px',
                 }}
               >
                 <span style={{ fontSize: '12.5px', color: '#64748b', fontWeight: 500 }}>
                   {item.category}
                 </span>
-                <span style={{ fontSize: '12.5px', color: '#64748b', fontWeight: 500 }}>
+                <span
+                  style={{
+                    fontSize: '12.5px',
+                    color: '#64748b',
+                    fontWeight: 500,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
                   {item.purchasedDateText}
                 </span>
               </div>

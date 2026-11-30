@@ -48,6 +48,7 @@ import { ChangeItemModal } from './ChangeItemModal';
 import { SessionSurveyModal } from './SessionSurveyModal';
 import { ReceiptPrint, ReceiptSheet, nowText } from './Receipt';
 import { ProductRecommendationsStep } from './ProductRecommendationsStep';
+import { CustomerPurchaseHistoryCard } from './CustomerPurchaseHistoryCard';
 import { isOutOfStock, toProduct, type Picked } from './catalog';
 import {
   advance,
@@ -69,6 +70,7 @@ import {
   confirmPurchaseApi,
   createWalkInApi,
   fetchCustomerHistoryApi,
+  type CustomerPurchaseItem,
   rebuyApi,
   recordNotBuyApi,
   resolveStockReviewApi,
@@ -143,6 +145,7 @@ export function StaffWorkspace({
   const [hasAutoLoadedHistory, setHasAutoLoadedHistory] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string>('');
   const [historySearching, setHistorySearching] = useState(false);
+  const [purchaseHistory, setPurchaseHistory] = useState<CustomerPurchaseItem[]>([]);
   const [recommendationsReviewedDrafts, setRecommendationsReviewedDrafts] =
     useState<Record<string, boolean>>({});
   const [form, setForm] = useState<FormView>('normal');
@@ -204,6 +207,7 @@ export function StaffWorkspace({
   useEffect(() => {
     setHistoryNotice('');
     setHistorySearching(false);
+    setPurchaseHistory([]);
   }, [activeSession?.reference]);
 
   const currentPhone = activeSession
@@ -416,6 +420,7 @@ export function StaffWorkspace({
     if (!newPhone || !newPhone.trim()) {
       setHistoryNotice('');
       setHistorySearching(false);
+      setPurchaseHistory([]);
       return;
     }
     if (isValid || phoneIsValid(newPhone)) {
@@ -424,6 +429,9 @@ export function StaffWorkspace({
       try {
         const historyData = await fetchCustomerHistoryApi(newPhone);
         let foundDevices = historyData?.currentAppleDevices ?? [];
+        const purchases = historyData?.purchaseHistory ?? [];
+        setPurchaseHistory(purchases);
+
         if (!foundDevices || foundDevices.length === 0) {
           const localMatch = sessions.find(
             (s) =>
@@ -440,8 +448,10 @@ export function StaffWorkspace({
           setHistoryNotice(
             `พบข้อมูลประวัติลูกค้า: ${foundDevices.join(', ')}`,
           );
-        } else {
+        } else if (purchases.length === 0) {
           setHistoryNotice('ไม่พบประวัติอุปกรณ์เดิมสำหรับเบอร์นี้');
+        } else {
+          setHistoryNotice('');
         }
       } catch {
         const localMatch = sessions.find(
@@ -467,6 +477,7 @@ export function StaffWorkspace({
     } else {
       setHistoryNotice('');
       setHistorySearching(false);
+      setPurchaseHistory([]);
     }
   };
 
@@ -1843,6 +1854,13 @@ export function StaffWorkspace({
                                 >
                                   <span>{historyNotice}</span>
                                 </div>
+                              )}
+
+                              {purchaseHistory.length > 0 && (
+                                <CustomerPurchaseHistoryCard
+                                  phone={currentPhone}
+                                  items={purchaseHistory}
+                                />
                               )}
                             </div>
 

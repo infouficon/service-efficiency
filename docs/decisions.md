@@ -3349,3 +3349,24 @@ Decisions:
    - Extended `SkuPicker` to display `fromPriceText(matchingSkus)` on spec options (standard and compact chips) regardless of stock status, allowing staff to inform customers of item prices even when out of stock.
 3. **Selected Interested Products Badge Styling:**
    - Upgraded the price badge in Step 1's selected items list (3 bottom cards) to match Step 5's mint badge (`background: #f0fdfa`, `border: 1px solid #ccfbf1`, `color: #0f766e`, `padding: 2px 8px`, `border-radius: 6px`).
+
+## D202 — Customer Purchase History Display upon Phone Lookup in Step 2 (2026-11-30)
+
+Staff and Owner requested via `/grill-me`:
+"จากเดิมที่เมื่อ ค้นหาประวัติจากเบอร์โทรศัพท์ลูกค้า (ไม่บังคับ) แล้วจะแสดงเพียงรายการสินค้าที่ลูกค้าใช้งานอยู่ ให้แสดงรายการสินค้าที่ลูกค้าเคยซื้อจากประวัติด้วย โดยตัวอย่างการแสดงผลแบบในภาพ โดยที่ยังคงธีมสี web อยู่"
+
+Decisions:
+1. **Data Source:**
+   - Previous customer purchases are retrieved from past confirmed/completed sessions (`CustomerSession`) in the SES database matching the customer's phone number.
+   - Includes both main products (`session.items`) and accessories (`session.accessories`).
+2. **Backend API (`GET /sessions/customer-history`):**
+   - Returns `{ phone, currentAppleDevices, purchaseHistory }`.
+   - Each purchase item contains `id`, `category`, `title`, `subtitle`, `purchasedDateText` (e.g. "ซื้อ ก.ย. 69" with Thai month and 2-digit BE year), and `purchasedAt` (ISO string).
+   - Automatically determines accessory category, brand, and device compatibility (e.g. `Wiwu · ใช้กับ iPhone 17 Pro Max`).
+3. **UI Layout & Web System Theme (`CustomerPurchaseHistoryCard`):**
+   - Renders a clean card under the phone input in Step 2 ('สินค้า Apple ที่ใช้') when history is found.
+   - Header: Masked phone number (`080-XXX-7546` via `maskDisplayPhone`) on the left, pill badge `✓ พบประวัติลูกค้า` in system mint (`background: var(--primary-subtle, #e8f7f6)`, `color: var(--primary-dark, #0d3b39)`) on the right, and expand/collapse toggle.
+   - Subheader: "สินค้าที่เคยซื้อ" on the left and total item count "{N} รายการ" on the right.
+   - Item Row: Category and Thai purchase date on top, bold item title in the middle, and brand / compatibility in muted text below.
+   - Mobile-Friendly: Bounded by max height with vertical scroll for long lists.
+   - Coexistence: Still auto-selects existing Apple devices in the category tiles above as before (D135).

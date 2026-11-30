@@ -251,14 +251,29 @@ export async function fetchSessionsApi(
   return data.map(mapApiSessionToMockSession);
 }
 
-/** D135: Look up customer's previous Apple devices by phone number. */
+export interface CustomerPurchaseItem {
+  id: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  purchasedDateText: string;
+  purchasedAt: string;
+}
+
+export interface CustomerHistoryResponse {
+  phone: string;
+  currentAppleDevices: string[] | null;
+  purchaseHistory: CustomerPurchaseItem[];
+}
+
+/** D135, D202: Look up customer's previous Apple devices and purchase history by phone number. */
 export async function fetchCustomerHistoryApi(
   phone: string,
-): Promise<{ phone: string; currentAppleDevices: string[] | null }> {
+): Promise<CustomerHistoryResponse> {
   if (!phone || !phone.trim()) {
-    return { phone: '', currentAppleDevices: null };
+    return { phone: '', currentAppleDevices: null, purchaseHistory: [] };
   }
-  return api<{ phone: string; currentAppleDevices: string[] | null }>(
+  return api<CustomerHistoryResponse>(
     `/sessions/customer-history?phone=${encodeURIComponent(phone.trim())}`,
   );
 }

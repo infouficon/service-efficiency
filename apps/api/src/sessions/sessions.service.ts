@@ -212,6 +212,88 @@ type SessionItemRow = Prisma.CustomerSessionGetPayload<{
   include: typeof sessionInclude;
 }>['items'][number];
 
+export interface CustomerPurchaseItem {
+  id: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  purchasedDateText: string;
+  purchasedAt: string;
+}
+
+const THAI_MONTHS_SHORT = [
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+];
+
+function formatThaiPurchaseMonth(date: Date): string {
+  const d = new Date(date);
+  const month = THAI_MONTHS_SHORT[d.getMonth()] ?? '';
+  const beYear = (d.getFullYear() + 543) % 100;
+  const beYearStr = String(beYear).padStart(2, '0');
+  return `ซื้อ ${month} ${beYearStr}`;
+}
+
+const COMMON_ACCESSORY_BRANDS = [
+  'Apple', 'Wiwu', 'Hoda', 'Belkin', 'Torras', 'OtterBox', 'UAG',
+  'ESR', 'Moshi', 'SwitchEasy', 'AmazingThing', 'Focus', 'Spigen',
+];
+
+function parseAccessoryInfo(
+  rawName: string,
+  mainModelName?: string,
+  recommendation?: { section?: string; deviceName?: string },
+): { category: string; title: string; subtitle: string } {
+  const title = rawName.replace(/\s*\([A-Z0-9/_-]+\)$/i, '').trim();
+
+  let brand = '';
+  for (const b of COMMON_ACCESSORY_BRANDS) {
+    const re = new RegExp(`\\b${b}\\b`, 'i');
+    if (re.test(title)) {
+      brand = b;
+      break;
+    }
+  }
+
+  let category = recommendation?.section || '';
+  if (!category) {
+    if (/เคส|case/i.test(title)) category = 'เคส';
+    else if (/ฟิล์มเลนส์|lens guard|lens/i.test(title)) category = 'ฟิล์มเลนส์กล้อง';
+    else if (/ฟิล์ม|กระจก|glass|shield|film|protection/i.test(title)) category = 'ฟิล์มกระจก';
+    else if (/pencil|ปากกา/i.test(title)) category = 'ปากกา';
+    else if (/adapter|หัวชาร์จ|power adapter/i.test(title)) category = 'อะแดปเตอร์';
+    else if (/cable|สายชาร์จ/i.test(title)) category = 'สายชาร์จ';
+    else if (/keyboard|คีย์บอร์ด/i.test(title)) category = 'คีย์บอร์ด';
+    else if (/mouse|เมาส์/i.test(title)) category = 'เมาส์';
+    else if (/trackpad/i.test(title)) category = 'แทร็คแพด';
+    else if (/airpods|หูฟัง|headphone|earphone/i.test(title)) category = 'หูฟัง';
+    else category = 'อุปกรณ์เสริม';
+  }
+
+  const device = recommendation?.deviceName || mainModelName || '';
+  let subtitle = brand;
+
+  if (device) {
+    if (brand && brand.toLowerCase() !== 'apple') {
+      subtitle = `${brand} · ใช้กับ ${device}`;
+    } else if (brand.toLowerCase() === 'apple') {
+      if (/เคส|case|ฟิล์ม|กระจก|lens/i.test(category)) {
+        subtitle = `Apple · ใช้กับ ${device}`;
+      } else {
+        subtitle = 'Apple';
+      }
+    } else {
+      subtitle = `ใช้กับ ${device}`;
+    }
+  } else {
+    if (!subtitle) {
+      subtitle = /apple|pencil/i.test(title) ? 'Apple' : 'อุปกรณ์เสริม';
+    }
+  }
+
+  return { category, title, subtitle };
+}
+
 @Injectable()
 export class SessionsService {
   constructor(
@@ -1286,19 +1368,40 @@ export class SessionsService {
     });
   }
 
+
   /**
-   * D135: Given a customer's phone number, find previous Apple devices surveyed in past sessions.
+   * D135, D202: Given a customer's phone number, find previous Apple devices surveyed
+   * and previous products & accessories purchased across past sessions.
    */
-  async getCustomerHistory(rawPhone?: string): Promise<{ phone: string; currentAppleDevices: string[] | null }> {
+  async getCustomerHistory(rawPhone?: string): Promise<{
+    phone: string;
+    currentAppleDevices: string[] | null;
+    purchaseHistory: CustomerPurchaseItem[];
+  }> {
     if (!rawPhone || !rawPhone.trim()) {
-      return { phone: '', currentAppleDevices: null };
+      return { phone: '', currentAppleDevices: null, purchaseHistory: [] };
     }
     const normalized = normalizePhone(rawPhone) ?? rawPhone.trim();
     const sessions = await this.prisma.customerSession.findMany({
       where: { phone: normalized },
       orderBy: { customerWalkInAt: 'desc' },
-      take: 10,
+      take: 20,
       include: {
+        items: {
+          include: {
+            sku: {
+              include: {
+                model: {
+                  include: {
+                    product: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        accessories: true,
         events: {
           where: { eventType: 'SESSION_CREATED' },
           orderBy: { createdAt: 'asc' },
@@ -1308,21 +1411,91 @@ export class SessionsService {
     });
 
     if (!sessions || !sessions.length) {
-      return { phone: normalized, currentAppleDevices: null };
+      return { phone: normalized, currentAppleDevices: null, purchaseHistory: [] };
     }
 
+    let currentAppleDevices: string[] | null = null;
     for (const session of sessions) {
       const createdEvent = session.events[0];
       const meta = createdEvent?.metadata as Record<string, unknown> | undefined;
       if (Array.isArray(meta?.currentAppleDevices) && meta.currentAppleDevices.length > 0) {
-        return {
-          phone: normalized,
-          currentAppleDevices: meta.currentAppleDevices as string[],
-        };
+        currentAppleDevices = meta.currentAppleDevices as string[];
+        break;
       }
     }
 
-    return { phone: normalized, currentAppleDevices: null };
+    const purchaseHistory: CustomerPurchaseItem[] = [];
+
+    for (const session of sessions) {
+      const isConfirmedPurchase =
+        session.state === 'COMPLETED' ||
+        session.billOpenedAt !== null ||
+        session.cashierScanAt !== null ||
+        (session.confirmed && session.outcome === null);
+
+      if (!isConfirmedPurchase) continue;
+
+      const sessionDate = session.billOpenedAt ?? session.cashierScanAt ?? session.customerWalkInAt;
+      const dateText = formatThaiPurchaseMonth(sessionDate);
+      const isoDate = sessionDate.toISOString();
+
+      const mainModelName = session.items[0]?.sku?.model?.name;
+
+      const recs = Array.isArray(session.recommendationRecords)
+        ? (session.recommendationRecords as Array<Record<string, unknown>>)
+        : [];
+
+      for (const item of session.items) {
+        const cat = item.sku.model.product.category || 'สินค้า Apple';
+        const modelName = item.sku.model.name;
+        const storage = item.sku.storage;
+        const memory = item.sku.memory;
+        const specs = [memory, storage].filter(Boolean).join(' ');
+        const title = item.sku.name || (specs ? `${modelName} ${specs}` : modelName);
+
+        purchaseHistory.push({
+          id: item.id,
+          category: cat,
+          title,
+          subtitle: 'Apple',
+          purchasedDateText: dateText,
+          purchasedAt: isoDate,
+        });
+      }
+
+      for (const acc of session.accessories) {
+        const matchingRec = recs.find(
+          (r) =>
+            typeof r.name === 'string' &&
+            (r.name.includes(acc.accessoryName) || acc.accessoryName.includes(r.name)),
+        );
+        const parsed = parseAccessoryInfo(
+          acc.accessoryName,
+          mainModelName,
+          matchingRec
+            ? {
+                section: typeof matchingRec.section === 'string' ? matchingRec.section : undefined,
+                deviceName: typeof matchingRec.deviceName === 'string' ? matchingRec.deviceName : undefined,
+              }
+            : undefined,
+        );
+
+        purchaseHistory.push({
+          id: acc.id,
+          category: parsed.category,
+          title: parsed.title,
+          subtitle: parsed.subtitle,
+          purchasedDateText: dateText,
+          purchasedAt: isoDate,
+        });
+      }
+    }
+
+    return {
+      phone: normalized,
+      currentAppleDevices,
+      purchaseHistory,
+    };
   }
 
   /** What an order needs before STAFF can confirm it (asked before the lock for a quick answer, and again under it: D141). */

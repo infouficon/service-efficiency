@@ -182,3 +182,24 @@ export function formatDisplayPhone(phone: string | null | undefined): string {
   }
   return phone;
 }
+
+/**
+ * D202: Mask phone number for customer-facing / staff history display ("080-XXX-7546").
+ */
+export function maskDisplayPhone(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const trimmed = phone.trim();
+  if (!trimmed) return '';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.startsWith('66') && digits.length === 11) {
+    const local = '0' + digits.slice(2);
+    return `${local.slice(0, 3)}-XXX-${local.slice(-4)}`;
+  }
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)}-XXX-${digits.slice(-4)}`;
+  }
+  if (digits.length >= 7) {
+    return `${digits.slice(0, 3)}-XXX-${digits.slice(-4)}`;
+  }
+  return trimmed;
+}

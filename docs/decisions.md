@@ -3361,7 +3361,7 @@ Decisions:
    - Includes both main products (`session.items`) and accessories (`session.accessories`).
 2. **Backend API (`GET /sessions/customer-history`):**
    - Returns `{ phone, currentAppleDevices, purchaseHistory }`.
-   - Each purchase item contains `id`, `category`, `title`, `subtitle`, `purchasedDateText` (e.g. "ซื้อ ก.ย. 69" with Thai month and 2-digit BE year), and `purchasedAt` (ISO string).
+   - Each purchase item contains `id`, `category`, `title`, `subtitle`, `purchasedDateText` (e.g. "25 พ.ย. 69" with day, Thai short month and 2-digit BE year), and `purchasedAt` (ISO string).
    - Automatically determines accessory category, brand, and device compatibility (e.g. `Wiwu · ใช้กับ iPhone 17 Pro Max`).
 3. **UI Layout & Web System Theme (`CustomerPurchaseHistoryCard`):**
    - Renders a clean card under the phone input in Step 2 ('สินค้า Apple ที่ใช้') when history is found.

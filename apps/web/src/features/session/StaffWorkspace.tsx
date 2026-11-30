@@ -471,6 +471,53 @@ export function StaffWorkspace({
         } else {
           setHistoryNotice('ไม่พบประวัติอุปกรณ์เดิมสำหรับเบอร์นี้');
         }
+
+        const matchingSessions = sessions.filter(
+          (s) =>
+            s.phone === newPhone &&
+            (s.state === 'COMPLETED' || s.confirmed) &&
+            !s.outcome,
+        );
+        const localPurchases: CustomerPurchaseItem[] = [];
+        for (const s of matchingSessions) {
+          const rawDate =
+            s.timestamps?.bill_opened_at ??
+            s.timestamps?.cashier_scan_at ??
+            s.timestamps?.customer_walk_in_at;
+          const sDate = rawDate ? new Date(rawDate) : new Date();
+          const dText = new Intl.DateTimeFormat('th-TH', {
+            timeZone: 'Asia/Bangkok',
+            day: 'numeric',
+            month: 'short',
+            year: '2-digit',
+          }).format(sDate);
+          const mainModel =
+            s.selection?.items?.[0]?.product?.model ||
+            s.selection?.items?.[0]?.product?.product;
+          for (const it of s.selection?.items ?? []) {
+            localPurchases.push({
+              id: it.product.id,
+              category: it.product.category || 'สินค้า Apple',
+              title: it.product.model || it.product.product,
+              subtitle: 'Apple',
+              purchasedDateText: dText,
+              purchasedAt: sDate.toISOString(),
+            });
+          }
+          for (const [accName] of Object.entries(s.selection?.accessories ?? {})) {
+            localPurchases.push({
+              id: `${s.id}-${accName}`,
+              category: 'อุปกรณ์เสริม',
+              title: accName,
+              subtitle: mainModel ? `ใช้กับ ${mainModel}` : 'อุปกรณ์เสริม',
+              purchasedDateText: dText,
+              purchasedAt: sDate.toISOString(),
+            });
+          }
+        }
+        if (localPurchases.length > 0) {
+          setPurchaseHistory(localPurchases);
+        }
       } finally {
         setHistorySearching(false);
       }

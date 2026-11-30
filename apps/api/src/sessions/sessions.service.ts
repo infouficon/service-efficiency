@@ -221,17 +221,15 @@ export interface CustomerPurchaseItem {
   purchasedAt: string;
 }
 
-const THAI_MONTHS_SHORT = [
-  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
-  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
-];
-
-function formatThaiPurchaseMonth(date: Date): string {
+function formatThaiPurchaseDate(date: Date): string {
   const d = new Date(date);
-  const month = THAI_MONTHS_SHORT[d.getMonth()] ?? '';
-  const beYear = (d.getFullYear() + 543) % 100;
-  const beYearStr = String(beYear).padStart(2, '0');
-  return `ซื้อ ${month} ${beYearStr}`;
+  const formatter = new Intl.DateTimeFormat('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+  });
+  return formatter.format(d);
 }
 
 const COMMON_ACCESSORY_BRANDS = [
@@ -1436,7 +1434,7 @@ export class SessionsService {
       if (!isConfirmedPurchase) continue;
 
       const sessionDate = session.billOpenedAt ?? session.cashierScanAt ?? session.customerWalkInAt;
-      const dateText = formatThaiPurchaseMonth(sessionDate);
+      const dateText = formatThaiPurchaseDate(sessionDate);
       const isoDate = sessionDate.toISOString();
 
       const mainModelName = session.items[0]?.sku?.model?.name;

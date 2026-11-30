@@ -16,6 +16,7 @@ import {
   type ModelChoice,
   type Picked,
 } from './catalog';
+import { formatBaht, fromPriceText } from './price';
 import type { Category, CategoryAttributeSpec } from '../../types/session';
 import { api } from '../../services/api';
 
@@ -390,18 +391,18 @@ export function SkuPicker({
               )}
               <div className="model-list" role="group" aria-labelledby={labelId}>
                 {shown.map((m) => {
-                  const prices = m.model.skus
-                    .map((s) => (s.price != null ? Number(s.price) : null))
-                    .filter((p): p is number => p != null && !Number.isNaN(p));
-                  const minPrice = prices.length > 0 ? Math.min(...prices) : null;
-                  const priceText = minPrice != null ? formatPrice(minPrice) : m.sub || '';
+                  const from = fromPriceText(m.model.skus);
                   return (
                     <button type="button" key={m.key} className="model-option" onClick={() => pickModel(m)}>
-                      <strong>{m.model.name}</strong>
-                      {priceText && <small>{priceText}</small>}
+                      <div className="model-option-main">
+                        <strong>{m.model.name}</strong>
+                        {m.sub && <small>{m.sub}</small>}
+                      </div>
+                      {from && <span className="price-note">{from}</span>}
                     </button>
                   );
                 })}
+                {shown.length === 0 && <p className="muted">ไม่พบรุ่นที่ค้นหา</p>}
               </div>
             </>
           )}
@@ -570,6 +571,9 @@ export function SkuPicker({
                           <span className="spec-option-title">{opt}</span>
                           <span className={`spec-option-sub ${stockInfo.outOfStock ? 'out-of-stock' : ''}`}>
                             {stockInfo.text}
+                            {!stockInfo.outOfStock && fromPriceText(matchingSkus) && (
+                              <span className="price-note">{fromPriceText(matchingSkus)}</span>
+                            )}
                           </span>
                         </button>
                       );
@@ -609,6 +613,7 @@ export function SkuPicker({
                     <span className="spec-option-title">{s.name} ({s.sku})</span>
                     <span className={`spec-option-sub ${isOutOfStock(s) ? 'out-of-stock' : ''}`}>
                       {stockText(s)}
+                      {formatBaht(s.price) && <span className="price-note">{formatBaht(s.price)}</span>}
                     </span>
                   </button>
                 ))}
@@ -631,9 +636,9 @@ export function SkuPicker({
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <span style={{ fontSize: '0.85rem', color: '#64748b' }}>รหัส SKU:</span>
                 <code style={{ fontSize: '0.9rem', fontWeight: 600 }}>{singleResolvedSku.sku}</code>
-                {singleResolvedSku.price != null && (
-                  <span style={{ color: '#0f766e', fontWeight: 700, fontSize: '0.95rem' }}>
-                    ฿{Number(singleResolvedSku.price).toLocaleString('th-TH')}
+                {formatBaht(singleResolvedSku.price) && (
+                  <span className="price-note inline" title="ราคาป้ายใน U•POS (จาก warroom)">
+                    {formatBaht(singleResolvedSku.price)}
                   </span>
                 )}
               </div>

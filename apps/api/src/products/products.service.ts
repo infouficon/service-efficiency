@@ -274,11 +274,8 @@ export class ProductsService implements OnModuleInit {
   }
 
   async findAll() {
-    return this.prisma.product.findMany({
-      where: {
-        active: true,
-        category: { in: await this.activeCategoryNames() },
-      },
+    const products = await this.prisma.product.findMany({
+      where: { active: true, category: { in: await this.activeCategoryNames() } },
       include: {
         models: {
           where: { active: true },
@@ -293,6 +290,16 @@ export class ProductsService implements OnModuleInit {
       },
       orderBy: { name: 'asc' },
     });
+    return products.map((p) => ({
+      ...p,
+      models: p.models.map((m) => ({
+        ...m,
+        skus: m.skus.map((s) => ({
+          ...s,
+          price: s.price != null ? Number(s.price) : null,
+        })),
+      })),
+    }));
   }
 
   async findAllAdmin(branchId?: string) {
@@ -331,6 +338,7 @@ export class ProductsService implements OnModuleInit {
         ...m,
         skus: m.skus.map((s) => ({
           ...s,
+          price: s.price != null ? Number(s.price) : null,
           inventory: s.inventory.map((inv) => ({
             ...inv,
             available: availableUnits(inv, reservations),

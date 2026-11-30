@@ -5428,10 +5428,27 @@ input[aria-invalid='true'] {
   color: var(--text-muted);
 }
 .model-option {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.model-option-main {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.model-option .price-note {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 14px;
+  color: #334155;
+  font-weight: 400;
+  flex-shrink: 0;
 }
 .picked-model {
   border: 2px solid var(--primary);
@@ -6003,6 +6020,21 @@ input[aria-invalid='true'] {
 
 .spec-option-sub.out-of-stock {
   color: var(--color-danger, #dc2626);
+}
+
+/* D199: label price from U•POS (warroom), kept quiet: small, muted, never bolder than the stock text */
+.price-note {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted, #64748b);
+}
+.price-note.inline {
+  display: inline;
+  margin-left: 6px;
+}
+.spec-card-grid.cols-1 .spec-option-sub {
+  text-align: right;
 }
 
 /* Color Swatches Row */

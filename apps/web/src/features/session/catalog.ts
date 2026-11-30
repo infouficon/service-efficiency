@@ -244,7 +244,7 @@ export interface CatalogSku {
   storage?: string | null;
   /** memory (RAM) of a Mac, e.g. "16GB" (D79) */
   memory?: string | null;
-  price?: number | null;
+  price?: number | string | null;
   /** D142: dynamic specifications per category */
   attributes?: Record<string, string> | null;
   stock?: number;
@@ -339,10 +339,12 @@ export interface ModelChoice {
 }
 
 /** Formats a numeric price to Thai Baht currency string (e.g. ฿37,900) */
-export function formatPrice(price: number | null | undefined): string | null {
-  if (typeof price !== 'number' || Number.isNaN(price) || price <= 0)
+export function formatPrice(price: number | string | null | undefined): string | null {
+  if (price === null || price === undefined) return null;
+  const num = typeof price === 'string' ? Number(price) : price;
+  if (typeof num !== 'number' || Number.isNaN(num) || num <= 0)
     return null;
-  return `฿${price.toLocaleString('th-TH')}`;
+  return `฿${num.toLocaleString('th-TH')}`;
 }
 
 /** The newest numeric UPC of a model (UPC-A / EAN / GTIN), as a number for ordering; 0 when it has none (e.g. a CTO Mac). */
@@ -577,7 +579,7 @@ export function toProduct(
     model: s.name || m.name,
     modelName: m.name,
     sku: s.sku,
-    price: s.price,
+    price: s.price != null ? Number(s.price) : null,
     stock: s.stock,
     stockSource: s.stockSource,
     erpAsOf: s.erpAsOf,

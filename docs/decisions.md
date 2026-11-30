@@ -3334,3 +3334,18 @@ Extended the quiet `.price-note` display from `SkuPicker` to `AccessoryCategoryP
 4. **Direct SKU Cards:** Fallback and candidate SKU lists display the exact formatted price `formatBaht(sku.price)` next to the SKU code.
 5. **D58 & D199 Consistency:** Prices remain display-only in the picker; receipts, orders, and ERP outbound continue to carry no price data. Missing or zero prices show nothing.
 6. **Model List Layout:** Model options in `SkuPicker` use horizontal flex row (`justify-content: space-between; align-items: center;`) with model name on the left and 'เริ่ม ฿x' right-aligned on the card.
+
+## D201 — SKU label prices in Step 1 (Walk-in Interested Products) (2026-11-30)
+
+Staff and Owner requested via `/grill-me`:
+"เพิ่มการแสดงราคาให้ step 1 ด้วย" (เหมือนใน step 5 ทั้งในขั้นตอนการเลือกสเปก/รุ่นย่อย และกล่องรายการสินค้าที่เลือกแล้วด้านล่าง)
+
+Decisions:
+1. **Consistency with Step 5:**
+   - In Step 1 (`WalkInForm`), the 8 Category tiles remain clean without price tags (matching Step 5).
+   - `SkuPicker` displays "เริ่ม ฿x" on model cards and spec option cards.
+2. **Out of Stock Price Visibility:**
+   - In Step 1, customers are allowed to express interest in out-of-stock products (`allowOutOfStock: true`).
+   - Extended `SkuPicker` to display `fromPriceText(matchingSkus)` on spec options (standard and compact chips) regardless of stock status, allowing staff to inform customers of item prices even when out of stock.
+3. **Selected Interested Products Badge Styling:**
+   - Upgraded the price badge in Step 1's selected items list (3 bottom cards) to match Step 5's mint badge (`background: #f0fdfa`, `border: 1px solid #ccfbf1`, `color: #0f766e`, `padding: 2px 8px`, `border-radius: 6px`).

@@ -478,9 +478,13 @@ export function WalkInForm({
                         {item.sku.price != null && (
                           <span
                             style={{
-                              fontSize: '12px',
+                              fontSize: '12.5px',
                               fontWeight: 700,
                               color: '#0f766e',
+                              background: '#f0fdfa',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              border: '1px solid #ccfbf1',
                             }}
                           >
                             {formatPrice(item.sku.price)}

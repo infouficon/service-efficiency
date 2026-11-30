@@ -461,8 +461,8 @@ export function modelChoices(
     for (const m of p.models) {
       if (m.skus.length > 0) {
         const prices = m.skus
-          .map((s) => s.price)
-          .filter((val): val is number => typeof val === 'number' && val > 0);
+          .map((s) => (s.price != null ? Number(s.price) : null))
+          .filter((val): val is number => typeof val === 'number' && Number.isFinite(val) && val > 0);
         const minPrice = prices.length > 0 ? Math.min(...prices) : null;
         list.push({ key: `${p.id}::${m.id}`, product: p, model: m, minPrice });
       }

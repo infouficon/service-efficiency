@@ -538,14 +538,17 @@ export function SkuPicker({
                           >
                             {opt}
                           </span>
-                          {stockInfo.outOfStock && (
-                            <span
-                              className="spec-option-sub out-of-stock"
-                              style={{ fontSize: '10px' }}
-                            >
-                              หมด
-                            </span>
-                          )}
+                          <span
+                            className={`spec-option-sub ${stockInfo.outOfStock ? 'out-of-stock' : ''}`}
+                            style={{ fontSize: '10.5px' }}
+                          >
+                            {stockInfo.outOfStock ? 'หมด' : ''}
+                            {fromPriceText(matchingSkus) && (
+                              <span className="price-note" style={{ fontSize: '10px' }}>
+                                {fromPriceText(matchingSkus)}
+                              </span>
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -571,7 +574,7 @@ export function SkuPicker({
                           <span className="spec-option-title">{opt}</span>
                           <span className={`spec-option-sub ${stockInfo.outOfStock ? 'out-of-stock' : ''}`}>
                             {stockInfo.text}
-                            {!stockInfo.outOfStock && fromPriceText(matchingSkus) && (
+                            {fromPriceText(matchingSkus) && (
                               <span className="price-note">{fromPriceText(matchingSkus)}</span>
                             )}
                           </span>

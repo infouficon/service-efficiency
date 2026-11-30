@@ -17,7 +17,7 @@ test('lowestPrice: the "starting from" price of the SKUs shown; SKUs without a p
   assert.equal(lowestPrice([]), null);
 });
 
-test('fromPriceText: "เริ่มต้น ฿x", or nothing when no SKU has a price (D199)', () => {
-  assert.equal(fromPriceText([{ id: 'a', sku: 'a', name: 'a', price: 52900 }]), 'เริ่มต้น ฿52,900');
+test('fromPriceText: "เริ่ม ฿x", or nothing when no SKU has a price (D199)', () => {
+  assert.equal(fromPriceText([{ id: 'a', sku: 'a', name: 'a', price: 52900 }]), 'เริ่ม ฿52,900');
   assert.equal(fromPriceText([{ id: 'a', sku: 'a', name: 'a' }]), '');
 });

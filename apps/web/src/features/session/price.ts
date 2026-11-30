@@ -25,8 +25,8 @@ export function lowestPrice(skus: readonly CatalogSku[]): number | null {
   return low;
 }
 
-/** "เริ่มต้น ฿52,900" from the lowest price of these SKUs; empty when none has a price. */
+/** "เริ่ม ฿52,900" from the lowest price of these SKUs; empty when none has a price. */
 export function fromPriceText(skus: readonly CatalogSku[]): string {
   const text = formatBaht(lowestPrice(skus));
-  return text ? `เริ่มต้น ${text}` : '';
+  return text ? `เริ่ม ${text}` : '';
 }

@@ -2609,8 +2609,8 @@ product picker only**: receipts, orders, the FileMaker message and reports still
    writes it to every SKU with that code (case-insensitive), changed prices only. **Warroom wins** over a price typed by hand for the same
    code; a SKU whose part warroom does not price, or prices 0, keeps what it has. An older `stock_mv` without `price_sell` still syncs
    (no prices). The run summary gains `prices {priced, updated}` and the log line `prices ~N`.
-4. **Shown** (`GET /products` returns `price` per SKU): the model list shows "เริ่มต้น ฿x" (the lowest price of the SKUs the branch can
-   pick), each option card shows "เริ่มต้น ฿x" for its SKUs, the leftover SKU list and the picked SKU show the exact price. All of it in
+4. **Shown** (`GET /products` returns `price` per SKU): the model list shows "เริ่ม ฿x" (the lowest price of the SKUs the branch can
+   pick), each option card shows "เริ่ม ฿x" for its SKUs, the leftover SKU list and the picked SKU show the exact price. All of it in
    small muted text (`.price-note`), never bolder than the stock text. No price, nothing shown.
 5. **Order unchanged.** "New products on top" (owner) is how D109 already sorts models: pinned first, then the newest UPC.
 6. **Limits.** A price changed in FileMaker shows after warroom's next slot (up to ~3 h in the day; 23:45 to 12:15 overnight). It is the
@@ -2621,8 +2621,9 @@ product picker only**: receipts, orders, the FileMaker message and reports still
 Follow-up to D199 requested via `/grill-me`: "มีดึงข้อมูลราคา เพื่อแสดงราคาเริ่มต้นของสินค้าไหม".
 Extended the quiet `.price-note` display from `SkuPicker` to `AccessoryCategoryPicker`:
 
-1. **Model & Subgroup Cards:** Shows "เริ่มต้น ฿x" via `fromPriceText(...)` alongside the count of models/types (e.g. iPad Case vs iPad Keyboard Case, and accessory model choices).
-2. **Spec Option Cards:** Shows "เริ่มต้น ฿x" for in-stock options across step cards and compact chip steps.
+1. **Model & Subgroup Cards:** Shows "เริ่ม ฿x" via `fromPriceText(...)` alongside the count of models/types (e.g. iPad Case vs iPad Keyboard Case, and accessory model choices).
+2. **Spec Option Cards:** Shows "เริ่ม ฿x" for in-stock options across step cards and compact chip steps.
 3. **Single Resolved SKU Footer:** Shows the resolved SKU code and label price in a subtle banner above the "เพิ่มสินค้า" button, identical to `SkuPicker`.
 4. **Direct SKU Cards:** Fallback and candidate SKU lists display the exact formatted price `formatBaht(sku.price)` next to the SKU code.
 5. **D58 & D199 Consistency:** Prices remain display-only in the picker; receipts, orders, and ERP outbound continue to carry no price data. Missing or zero prices show nothing.
+6. **Model List Layout:** Model options in `SkuPicker` use horizontal flex row (`justify-content: space-between; align-items: center;`) with model name on the left and 'เริ่ม ฿x' right-aligned on the card.

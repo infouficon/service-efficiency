@@ -372,9 +372,11 @@ export function SkuPicker({
                   const from = fromPriceText(m.model.skus);
                   return (
                     <button type="button" key={m.key} className="model-option" onClick={() => pickModel(m)}>
-                      <strong>{m.model.name}</strong>
-                      {m.sub && <small>{m.sub}</small>}
-                      {from && <small className="price-note">{from}</small>}
+                      <div className="model-option-main">
+                        <strong>{m.model.name}</strong>
+                        {m.sub && <small>{m.sub}</small>}
+                      </div>
+                      {from && <span className="price-note">{from}</span>}
                     </button>
                   );
                 })}

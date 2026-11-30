@@ -6575,3 +6575,48 @@ input[aria-invalid='true'] {
 .fmp-status-detail summary {
   cursor: pointer;
 }
+
+/* Customer Purchase History Card - Responsive Badge */
+.customer-purchase-history-card {
+  container-type: inline-size;
+}
+
+.customer-purchase-history-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--primary-subtle, #e8f7f6);
+  color: var(--primary-dark, #0d3b39);
+  border: 1px solid rgba(10, 186, 181, 0.25);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.purchase-history-badge-text {
+  display: inline;
+}
+
+@container (max-width: 360px) {
+  .customer-purchase-history-badge {
+    padding: 4px 6px;
+    gap: 0;
+  }
+  .purchase-history-badge-text {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .customer-purchase-history-badge {
+    padding: 4px 6px;
+    gap: 0;
+  }
+  .purchase-history-badge-text {
+    display: none;
+  }
+}
+

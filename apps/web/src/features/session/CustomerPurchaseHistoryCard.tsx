@@ -28,12 +28,13 @@ export function CustomerPurchaseHistoryCard({
 
   return (
     <div
+      className="customer-purchase-history-card"
       style={{
         marginTop: '12px',
         background: '#ffffff',
         border: '1px solid var(--border-color, #e2e8f0)',
         borderRadius: '14px',
-        padding: '14px 16px',
+        padding: '16px 20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
       }}
     >
@@ -70,23 +71,11 @@ export function CustomerPurchaseHistoryCard({
           }}
         >
           <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              background: 'var(--primary-subtle, #e8f7f6)',
-              color: 'var(--primary-dark, #0d3b39)',
-              border: '1px solid rgba(10, 186, 181, 0.25)',
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              fontSize: '12px',
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
+            className="customer-purchase-history-badge"
+            title="พบประวัติลูกค้า"
           >
             <Check size={14} strokeWidth={2.5} style={{ color: 'var(--primary, #0abab5)' }} />
-            พบประวัติลูกค้า
+            <span className="purchase-history-badge-text">พบประวัติลูกค้า</span>
           </span>
           <button
             type="button"

@@ -243,7 +243,7 @@ export interface CatalogSku {
   storage?: string | null;
   /** memory (RAM) of a Mac, e.g. "16GB" (D79) */
   memory?: string | null;
-  price?: number | null;
+  price?: number | string | null;
   /** D142: dynamic specifications per category */
   attributes?: Record<string, string> | null;
   stock?: number;

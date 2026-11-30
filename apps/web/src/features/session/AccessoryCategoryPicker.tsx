@@ -12,6 +12,7 @@ import {
   sortBandSizeOptions,
 } from './catalog';
 import { api } from '../../services/api';
+import { formatBaht, fromPriceText } from './price';
 
 const isColorSpec = (spec: CategoryAttributeSpec) =>
   spec.key === 'color' || /สี|colour/i.test(spec.label);
@@ -52,6 +53,23 @@ export function AccessoryCategoryPicker({
     .trim()
     .toLowerCase()
     .includes('ipad case');
+
+  const ipadCaseSkus = useMemo(() => {
+    if (!isIPadCaseGroup) return { caseSkus: [], keyboardSkus: [] };
+    const caseSkus: CatalogSku[] = [];
+    const keyboardSkus: CatalogSku[] = [];
+    for (const p of products) {
+      for (const m of p.models || []) {
+        for (const s of m.skus || []) {
+          const isK =
+            /keyboard/i.test(s.name || '') || /keyboard/i.test(s.sku || '');
+          if (isK) keyboardSkus.push(s);
+          else caseSkus.push(s);
+        }
+      }
+    }
+    return { caseSkus, keyboardSkus };
+  }, [isIPadCaseGroup, products]);
 
   // Collect all models across the products in this category, with custom grouping for special categories
   const allModels = useMemo<CatalogModel[]>(() => {
@@ -576,7 +594,14 @@ export function AccessoryCategoryPicker({
               }}
             >
               <span className="spec-option-title">iPad Case</span>
-              <span className="spec-option-sub">เคสสำหรับ iPad</span>
+              <span className="spec-option-sub">
+                เคสสำหรับ iPad
+                {fromPriceText(ipadCaseSkus.caseSkus) && (
+                  <span className="price-note">
+                    {fromPriceText(ipadCaseSkus.caseSkus)}
+                  </span>
+                )}
+              </span>
             </button>
             <button
               type="button"
@@ -591,6 +616,11 @@ export function AccessoryCategoryPicker({
               <span className="spec-option-title">iPad Keyboard Case</span>
               <span className="spec-option-sub">
                 เคสคีย์บอร์ด Magic Keyboard
+                {fromPriceText(ipadCaseSkus.keyboardSkus) && (
+                  <span className="price-note">
+                    {fromPriceText(ipadCaseSkus.keyboardSkus)}
+                  </span>
+                )}
               </span>
             </button>
           </div>
@@ -709,7 +739,12 @@ export function AccessoryCategoryPicker({
                 }}
               >
                 <span className="spec-option-title">{m.name}</span>
-                <span className="spec-option-sub">{m.skus.length} แบบ</span>
+                <span className="spec-option-sub">
+                  {m.skus.length} แบบ
+                  {fromPriceText(m.skus) && (
+                    <span className="price-note">{fromPriceText(m.skus)}</span>
+                  )}
+                </span>
               </button>
             ))}
           </div>
@@ -873,13 +908,22 @@ export function AccessoryCategoryPicker({
                         >
                           {opt}
                         </span>
-                        {outOfStock && (
+                        {outOfStock ? (
                           <span
                             className="spec-option-sub out-of-stock"
                             style={{ fontSize: '10px' }}
                           >
                             สินค้าหมด
                           </span>
+                        ) : (
+                          fromPriceText(matchingSkus) && (
+                            <span
+                              className="price-note"
+                              style={{ fontSize: '10px' }}
+                            >
+                              {fromPriceText(matchingSkus)}
+                            </span>
+                          )
                         )}
                       </button>
                     );
@@ -909,10 +953,18 @@ export function AccessoryCategoryPicker({
                         }
                       >
                         <span className="spec-option-title">{opt}</span>
-                        {outOfStock && (
+                        {outOfStock ? (
                           <span className="spec-option-sub out-of-stock">
                             สินค้าหมด
                           </span>
+                        ) : (
+                          fromPriceText(matchingSkus) && (
+                            <span className="spec-option-sub">
+                              <span className="price-note">
+                                {fromPriceText(matchingSkus)}
+                              </span>
+                            </span>
+                          )
                         )}
                       </button>
                     );
@@ -927,48 +979,89 @@ export function AccessoryCategoryPicker({
       {singleResolvedSku && (
         <div
           style={{
-            padding: '16px 20px',
-            borderTop: '1px solid var(--border-color, #f1f5f9)',
+            borderTop: '1px solid var(--border-color, #e5e7eb)',
             background: '#ffffff',
           }}
         >
-          <button
-            type="button"
-            disabled={singleOutOfStock}
-            onClick={() => {
-              onAddAccessory(singleItemKey);
-            }}
+          <div
             style={{
-              width: '100%',
-              padding: '12px 20px',
-              borderRadius: '10px',
-              background: singleOutOfStock
-                ? '#9ca3af'
-                : singleInCartQty > 0
-                  ? '#007d79'
-                  : 'var(--primary, #0abab5)',
-              color: '#ffffff',
-              border: 'none',
-              fontSize: '15px',
-              fontWeight: 600,
-              cursor: singleOutOfStock ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              boxShadow: singleOutOfStock
-                ? 'none'
-                : '0 2px 8px rgba(10, 186, 181, 0.25)',
-              transition: 'all 0.15s ease',
+              justifyContent: 'space-between',
+              padding: '10px 20px',
+              background: 'var(--primary-subtle, #f0fdfa)',
+              borderBottom: '1px solid var(--border-color, #f1f5f9)',
             }}
           >
-            <Plus size={18} />
-            {singleOutOfStock
-              ? 'สินค้าหมด'
-              : singleInCartQty > 0
-                ? `เพิ่มแล้ว (${singleInCartQty} ชิ้น) +`
-                : 'เพิ่มสินค้า'}
-          </button>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                รหัส SKU:
+              </span>
+              <code style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+                {singleResolvedSku.sku}
+              </code>
+              {formatBaht(singleResolvedSku.price) && (
+                <span
+                  className="price-note inline"
+                  title="ราคาป้ายใน U•POS (จาก warroom)"
+                >
+                  {formatBaht(singleResolvedSku.price)}
+                </span>
+              )}
+            </div>
+            <span
+              className={`status-tag ${singleOutOfStock ? 'status-danger' : 'status-success'}`}
+            >
+              {singleOutOfStock ? 'หมด' : 'มีสินค้า'}
+            </span>
+          </div>
+
+          <div style={{ padding: '16px 20px' }}>
+            <button
+              type="button"
+              disabled={singleOutOfStock}
+              onClick={() => {
+                onAddAccessory(singleItemKey);
+              }}
+              style={{
+                width: '100%',
+                padding: '12px 20px',
+                borderRadius: '10px',
+                background: singleOutOfStock
+                  ? '#9ca3af'
+                  : singleInCartQty > 0
+                    ? '#007d79'
+                    : 'var(--primary, #0abab5)',
+                color: '#ffffff',
+                border: 'none',
+                fontSize: '15px',
+                fontWeight: 600,
+                cursor: singleOutOfStock ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                boxShadow: singleOutOfStock
+                  ? 'none'
+                  : '0 2px 8px rgba(10, 186, 181, 0.25)',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <Plus size={18} />
+              {singleOutOfStock
+                ? 'สินค้าหมด'
+                : singleInCartQty > 0
+                  ? `เพิ่มแล้ว (${singleInCartQty} ชิ้น)`
+                  : 'เพิ่มสินค้า'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1032,9 +1125,19 @@ export function AccessoryCategoryPicker({
                         </div>
                         <div
                           className="fine muted"
-                          style={{ fontSize: '11.5px' }}
+                          style={{
+                            fontSize: '11.5px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                          }}
                         >
-                          {sku.sku}
+                          <span>{sku.sku}</span>
+                          {formatBaht(sku.price) && (
+                            <span className="price-note inline">
+                              {formatBaht(sku.price)}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div>

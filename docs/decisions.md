@@ -2615,3 +2615,14 @@ product picker only**: receipts, orders, the FileMaker message and reports still
 5. **Order unchanged.** "New products on top" (owner) is how D109 already sorts models: pinned first, then the newest UPC.
 6. **Limits.** A price changed in FileMaker shows after warroom's next slot (up to ~3 h in the day; 23:45 to 12:15 overnight). It is the
    label price: shop promotions and discounts are not in it. A part no branch stocks drops out of `stock_mv` and keeps its last price.
+
+## D200 — SKU label prices displayed on AccessoryCategoryPicker (2026-11-30)
+
+Follow-up to D199 requested via `/grill-me`: "มีดึงข้อมูลราคา เพื่อแสดงราคาเริ่มต้นของสินค้าไหม".
+Extended the quiet `.price-note` display from `SkuPicker` to `AccessoryCategoryPicker`:
+
+1. **Model & Subgroup Cards:** Shows "เริ่มต้น ฿x" via `fromPriceText(...)` alongside the count of models/types (e.g. iPad Case vs iPad Keyboard Case, and accessory model choices).
+2. **Spec Option Cards:** Shows "เริ่มต้น ฿x" for in-stock options across step cards and compact chip steps.
+3. **Single Resolved SKU Footer:** Shows the resolved SKU code and label price in a subtle banner above the "เพิ่มสินค้า" button, identical to `SkuPicker`.
+4. **Direct SKU Cards:** Fallback and candidate SKU lists display the exact formatted price `formatBaht(sku.price)` next to the SKU code.
+5. **D58 & D199 Consistency:** Prices remain display-only in the picker; receipts, orders, and ERP outbound continue to carry no price data. Missing or zero prices show nothing.

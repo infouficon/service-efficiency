@@ -3370,3 +3370,28 @@ Decisions:
    - Item Row: Category and Thai purchase date on top, bold item title in the middle, and brand / compatibility in muted text below.
    - Mobile-Friendly: Bounded by max height with vertical scroll for long lists.
    - Coexistence: Still auto-selects existing Apple devices in the category tiles above as before (D135).
+
+## D203 — Per-Product NOT_BUY Customer Survey Responses (2026-12-01)
+
+Staff and Owner requested via `/grill-me`:
+"การทำแบบสำรวจในส่วนของสินค้าที่ไม่ซื้อ จะเป็นการตอบแยกกันของแต่ละสินค้า"
+Extends D198 (Dual Survey) so unbought items are answered individually per product rather than sharing a single combined `NOT_BUY` response.
+
+Decisions:
+1. **Scope (`getUnboughtProductsForSurvey`):**
+   - **Purchase sessions (Dual Survey):** Each unbought recommended/interested item from Step 3 (`recommendationRecords`) gets its own `NOT_BUY` survey response.
+   - **Cancelled sessions (`CUSTOMER_CANCELLED`):** Each unbought product from interested/selected items (`selection.items`, `selection.accessories`) and Step 3 recommendations (`recommendationRecords`), deduplicated, gets its own `NOT_BUY` survey response. If no products were recorded, falls back to a single general `NOT_BUY` survey (`productName = null`).
+2. **Schema & Backend (`SurveyResponse.productName`):**
+   - Added nullable `productName VARCHAR(255)` column and index `(sessionId, target, productName)` to `SurveyResponse` via migration `202612010001_survey_response_product_name`.
+   - `POST /surveys/responses` (`SubmitSurveyResponseDto`) accepts optional `productName` and upserts by `(sessionId, target, productName)`.
+   - `GET /surveys/export` CSV outputs one row per `(SurveyResponse, Question)` with `productName` populated in the `Unbought Products` column for direct Excel pivoting.
+   - Legacy `NOT_BUY` responses with `productName = null` remain treated as completed for backward compatibility.
+3. **Modal UI & Staff Workflow (`SessionSurveyModal.tsx`):**
+   - Displays clickable per-product tabs with individual completion indicators (`✓`, partial, pending) and an active product spotlight header.
+   - Retains in-memory drafts across tab switches and caches survey questions per target for instant tab switching.
+   - Submitting a product saves that product's `SurveyResponse` and automatically advances to the next unfinished product.
+   - Provides a shortcut button "ใช้กับที่เหลือทั้งหมด (+N)" once the active product is fully answered, copying the same answers to all remaining unfinished products.
+   - Postpone ("ไว้ทำทีหลัง"): allows postponing immediately if the current product tab has no answers yet (keeping already-saved products intact); enforces `requiredNow` on the current product if partially answered.
+4. **Workspace, Nav Counter & Session Logs (`SurveyWorkspace.tsx`, `App.tsx`, `SessionLogsWorkspace.tsx`):**
+   - Unified completion logic via `getSurveyCompletionStatus` showing per-product progress badges (e.g., `สินค้าแนะนำ: 1/3`, `ไม่ซื้อ (1/3)`).
+   - "ดูผลสำรวจ" and Session Logs detail views clearly label each `NOT_BUY` response with its product name, and Session Logs CSV prefixes per-product answers as `[ชื่อสินค้า] คำตอบ`.

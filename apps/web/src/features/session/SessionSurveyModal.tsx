@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  CopyCheck,
   FileQuestion,
   PackageX,
 } from 'lucide-react';
@@ -17,7 +19,10 @@ import type {
   SurveyResponseItem,
   SurveyTarget,
 } from '../../types/session';
-import { getUnboughtRecommendedProducts } from './workflow';
+import {
+  getSurveyCompletionStatus,
+  upsertSurveyResponseInList,
+} from './workflow';
 
 interface SessionSurveyModalProps {
   session: MockSession;
@@ -29,33 +34,117 @@ interface SessionSurveyModalProps {
   ) => void;
 }
 
+function hydrateAnswersFromResponse(
+  list: SurveyQuestion[],
+  existingResponse?: SurveyResponseItem,
+): {
+  answers: Record<string, string | string[]>;
+  otherTexts: Record<string, string>;
+} {
+  const initial: Record<string, string | string[]> = {};
+  const initialOthers: Record<string, string> = {};
+
+  const existingMap = new Map<string, string | string[]>();
+  if (existingResponse?.answers) {
+    for (const a of existingResponse.answers) {
+      existingMap.set(a.questionId, a.answer);
+    }
+  }
+
+  for (const q of list) {
+    const saved = existingMap.get(q.id);
+    if (q.questionType === 'MULTIPLE_CHOICE') {
+      if (Array.isArray(saved)) {
+        const uiArr: string[] = [];
+        for (const item of saved) {
+          if (item.startsWith('อื่น ๆ: ')) {
+            uiArr.push('OTHER');
+            initialOthers[q.id] = item.slice(8);
+          } else {
+            uiArr.push(item);
+          }
+        }
+        initial[q.id] = uiArr;
+      } else {
+        initial[q.id] = [];
+      }
+    } else if (q.questionType === 'SINGLE_CHOICE') {
+      if (typeof saved === 'string' && saved.startsWith('อื่น ๆ: ')) {
+        initial[q.id] = 'OTHER';
+        initialOthers[q.id] = saved.slice(8);
+      } else if (typeof saved === 'string') {
+        initial[q.id] = saved;
+      } else {
+        initial[q.id] = '';
+      }
+    } else {
+      initial[q.id] = typeof saved === 'string' ? saved : '';
+    }
+  }
+
+  return { answers: initial, otherTexts: initialOthers };
+}
+
+function buildFormattedAnswers(
+  questions: SurveyQuestion[],
+  answers: Record<string, string | string[]>,
+  otherTexts: Record<string, string>,
+): SurveyAnswer[] {
+  return questions.map((q) => {
+    let finalAnswer: string | string[];
+    const raw = answers[q.id];
+    if (q.questionType === 'MULTIPLE_CHOICE') {
+      const list = (raw as string[]) || [];
+      finalAnswer = list.map((item) =>
+        item === 'OTHER'
+          ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
+          : item,
+      );
+    } else {
+      finalAnswer =
+        raw === 'OTHER'
+          ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
+          : (raw as string) || '';
+    }
+    return {
+      questionId: q.id,
+      questionTitle: q.title,
+      questionType: q.questionType,
+      answer: finalAnswer,
+    };
+  });
+}
+
 export function SessionSurveyModal({
   session,
   target,
   initialStep,
   onComplete,
 }: SessionSurveyModalProps) {
-  const unboughtProducts = useMemo(
-    () => getUnboughtRecommendedProducts(session),
-    [session],
-  );
-  const isCancelled =
-    session.outcome === 'CUSTOMER_CANCELLED' ||
-    Boolean(session.timestamps.cancelled_at);
-  const isDualSurvey = !isCancelled && unboughtProducts.length > 0;
-
   const [recordedResponses, setRecordedResponses] = useState<
     SurveyResponseItem[]
   >(session.surveyResponses ?? []);
 
-  const buyCompleted = Boolean(
-    recordedResponses.find((r) => r.target === 'BUY' && r.completed !== false),
+  const completion = useMemo(
+    () =>
+      getSurveyCompletionStatus({
+        ...session,
+        surveyResponses: recordedResponses,
+      }),
+    [session, recordedResponses],
   );
-  const notBuyCompleted = Boolean(
-    recordedResponses.find(
-      (r) => r.target === 'NOT_BUY' && r.completed !== false,
-    ),
-  );
+
+  const {
+    unboughtProducts,
+    isDual: isDualSurvey,
+    buyDone: buyCompleted,
+    notBuyDone: notBuyCompleted,
+    notBuyCompletedCount,
+    notBuyTotalCount,
+    completedProducts,
+    partialProducts,
+    remainingProducts,
+  } = completion;
 
   const [currentTarget, setCurrentTarget] = useState<SurveyTarget>(() => {
     if (initialStep) return initialStep;
@@ -66,66 +155,61 @@ export function SessionSurveyModal({
     return target;
   });
 
-  const [questions, setQuestions] = useState<SurveyQuestion[]>([]);
+  const [activeProductIndex, setActiveProductIndex] = useState<number>(() => {
+    if (unboughtProducts.length === 0) return 0;
+    const firstPendingIdx = unboughtProducts.findIndex(
+      (p) => !completedProducts.includes(p),
+    );
+    return firstPendingIdx >= 0 ? firstPendingIdx : 0;
+  });
+
+  const isPerProductNotBuy =
+    currentTarget === 'NOT_BUY' && unboughtProducts.length > 0;
+  const activeProductName = isPerProductNotBuy
+    ? (unboughtProducts[activeProductIndex] ?? unboughtProducts[0] ?? null)
+    : null;
+
+  const activeDraftKey =
+    currentTarget === 'BUY'
+      ? 'BUY'
+      : activeProductName
+        ? `NOT_BUY::${activeProductName}`
+        : 'NOT_BUY::GENERAL';
+
+  const [questionsByTarget, setQuestionsByTarget] = useState<
+    Partial<Record<SurveyTarget, SurveyQuestion[]>>
+  >({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
-  const [otherTexts, setOtherTexts] = useState<Record<string, string>>({});
 
+  // In-memory drafts per tab/product so switching tabs never loses typed/clicked answers
+  const [draftAnswersByKey, setDraftAnswersByKey] = useState<
+    Record<string, Record<string, string | string[]>>
+  >({});
+  const [draftOtherTextsByKey, setDraftOtherTextsByKey] = useState<
+    Record<string, Record<string, string>>
+  >({});
+
+  const topAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  const questions = questionsByTarget[currentTarget] ?? [];
+
+  // Load questions once per SurveyTarget and cache them for instant product tab switching
   useEffect(() => {
     let active = true;
+    const cached = questionsByTarget[currentTarget];
+    if (cached) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
     fetchSurveyQuestionsApi(currentTarget, false)
       .then((list) => {
         if (active) {
-          setQuestions(list);
-          const initial: Record<string, string | string[]> = {};
-          const initialOthers: Record<string, string> = {};
-
-          const existingResponse = recordedResponses.find(
-            (r) => r.target === currentTarget,
-          );
-          const existingMap = new Map<string, string | string[]>();
-          if (existingResponse?.answers) {
-            for (const a of existingResponse.answers) {
-              existingMap.set(a.questionId, a.answer);
-            }
-          }
-
-          for (const q of list) {
-            const saved = existingMap.get(q.id);
-            if (q.questionType === 'MULTIPLE_CHOICE') {
-              if (Array.isArray(saved)) {
-                const uiArr: string[] = [];
-                for (const item of saved) {
-                  if (item.startsWith('อื่น ๆ: ')) {
-                    uiArr.push('OTHER');
-                    initialOthers[q.id] = item.slice(8);
-                  } else {
-                    uiArr.push(item);
-                  }
-                }
-                initial[q.id] = uiArr;
-              } else {
-                initial[q.id] = [];
-              }
-            } else if (q.questionType === 'SINGLE_CHOICE') {
-              if (typeof saved === 'string' && saved.startsWith('อื่น ๆ: ')) {
-                initial[q.id] = 'OTHER';
-                initialOthers[q.id] = saved.slice(8);
-              } else if (typeof saved === 'string') {
-                initial[q.id] = saved;
-              } else {
-                initial[q.id] = '';
-              }
-            } else {
-              initial[q.id] = typeof saved === 'string' ? saved : '';
-            }
-          }
-          setAnswers(initial);
-          setOtherTexts(initialOthers);
+          setQuestionsByTarget((prev) => ({ ...prev, [currentTarget]: list }));
         }
       })
       .catch((err: unknown) => {
@@ -142,7 +226,47 @@ export function SessionSurveyModal({
     return () => {
       active = false;
     };
-  }, [currentTarget, recordedResponses]);
+  }, [currentTarget, questionsByTarget]);
+
+  // Hydrate draft for the currently active step/product once questions are available
+  useEffect(() => {
+    const list = questionsByTarget[currentTarget];
+    if (!list) return;
+    if (draftAnswersByKey[activeDraftKey] !== undefined) return;
+
+    const existingResponse = recordedResponses.find(
+      (r) =>
+        r.target === currentTarget &&
+        (r.productName?.trim() || null) === activeProductName,
+    );
+    const hydrated = hydrateAnswersFromResponse(list, existingResponse);
+    setDraftAnswersByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: hydrated.answers,
+    }));
+    setDraftOtherTextsByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: hydrated.otherTexts,
+    }));
+  }, [
+    questionsByTarget,
+    currentTarget,
+    activeDraftKey,
+    activeProductName,
+    recordedResponses,
+    draftAnswersByKey,
+  ]);
+
+  // Scroll modal content smoothly to top when changing step or product tab
+  useEffect(() => {
+    topAnchorRef.current?.scrollIntoView({
+      block: 'start',
+      behavior: 'instant' as ScrollBehavior,
+    });
+  }, [currentTarget, activeProductIndex]);
+
+  const answers = draftAnswersByKey[activeDraftKey] ?? {};
+  const otherTexts = draftOtherTextsByKey[activeDraftKey] ?? {};
 
   const isQuestionAnswered = (q: SurveyQuestion): boolean => {
     const val = answers[q.id];
@@ -165,20 +289,53 @@ export function SessionSurveyModal({
     isQuestionAnswered(q),
   );
 
+  const otherRemainingProducts = useMemo(() => {
+    if (!isPerProductNotBuy || !activeProductName) return [];
+    return remainingProducts.filter((p) => p !== activeProductName);
+  }, [isPerProductNotBuy, activeProductName, remainingProducts]);
+
   const handleToggleMultipleChoice = (qId: string, opt: string) => {
     const current = (answers[qId] as string[]) || [];
     const next = current.includes(opt)
       ? current.filter((x) => x !== opt)
       : [...current, opt];
-    setAnswers((prev) => ({ ...prev, [qId]: next }));
+    setDraftAnswersByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: {
+        ...(prev[activeDraftKey] ?? {}),
+        [qId]: next,
+      },
+    }));
   };
 
   const handleSingleChoice = (qId: string, opt: string) => {
-    setAnswers((prev) => ({ ...prev, [qId]: opt }));
+    setDraftAnswersByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: {
+        ...(prev[activeDraftKey] ?? {}),
+        [qId]: opt,
+      },
+    }));
   };
 
   const handleTextChange = (qId: string, text: string) => {
-    setAnswers((prev) => ({ ...prev, [qId]: text }));
+    setDraftAnswersByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: {
+        ...(prev[activeDraftKey] ?? {}),
+        [qId]: text,
+      },
+    }));
+  };
+
+  const handleOtherTextChange = (qId: string, text: string) => {
+    setDraftOtherTextsByKey((prev) => ({
+      ...prev,
+      [activeDraftKey]: {
+        ...(prev[activeDraftKey] ?? {}),
+        [qId]: text,
+      },
+    }));
   };
 
   const handlePostpone = async () => {
@@ -187,9 +344,20 @@ export function SessionSurveyModal({
       return;
     }
 
+    const answeredQuestions = questions.filter((q) => isQuestionAnswered(q));
+
+    // D203: In per-product NOT_BUY mode, allow postponing immediately if staff hasn't started
+    // answering the current product yet (already-completed products stay saved).
+    if (isPerProductNotBuy && answeredQuestions.length === 0) {
+      onComplete(undefined, recordedResponses);
+      return;
+    }
+
     if (!allRequiredNowAnswered) {
       setError(
-        'กรุณาตอบคำถามที่จำเป็นต้อง "ตอบทันที" ให้ครบก่อนกดไว้ทำทีหลัง',
+        isPerProductNotBuy && activeProductName
+          ? `กรุณาตอบคำถามที่จำเป็นต้อง "ตอบทันที" สำหรับสินค้า "${activeProductName}" ให้ครบก่อนกดไว้ทำทีหลัง`
+          : 'กรุณาตอบคำถามที่จำเป็นต้อง "ตอบทันที" ให้ครบก่อนกดไว้ทำทีหลัง',
       );
       return;
     }
@@ -197,45 +365,31 @@ export function SessionSurveyModal({
     setBusy(true);
     setError('');
     try {
-      const answeredQuestions = questions.filter((q) => isQuestionAnswered(q));
       if (answeredQuestions.length > 0) {
-        const formattedAnswers: SurveyAnswer[] = answeredQuestions.map((q) => {
-          let finalAnswer: string | string[];
-          const raw = answers[q.id];
-          if (q.questionType === 'MULTIPLE_CHOICE') {
-            const list = (raw as string[]) || [];
-            finalAnswer = list.map((item) =>
-              item === 'OTHER'
-                ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
-                : item,
-            );
-          } else {
-            finalAnswer =
-              raw === 'OTHER'
-                ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
-                : (raw as string) || '';
-          }
-          return {
-            questionId: q.id,
-            questionTitle: q.title,
-            questionType: q.questionType,
-            answer: finalAnswer,
-          };
-        });
+        const formattedAnswers = buildFormattedAnswers(
+          answeredQuestions,
+          answers,
+          otherTexts,
+        );
 
         const res = await submitSurveyResponseApi({
           sessionId: session.id,
           target: currentTarget,
+          productName: activeProductName,
           answers: formattedAnswers,
           completed: false,
           unboughtProducts:
-            currentTarget === 'NOT_BUY' ? unboughtProducts : undefined,
+            currentTarget === 'NOT_BUY'
+              ? activeProductName
+                ? [activeProductName]
+                : unboughtProducts
+              : undefined,
         });
 
-        const nextResponses = [
-          ...recordedResponses.filter((r) => r.target !== currentTarget),
+        const nextResponses = upsertSurveyResponseInList(
+          recordedResponses,
           res,
-        ];
+        );
         onComplete(res, nextResponses);
       } else {
         onComplete(undefined, recordedResponses);
@@ -245,6 +399,46 @@ export function SessionSurveyModal({
     } finally {
       setBusy(false);
     }
+  };
+
+  const advanceAfterSave = (
+    savedRes: SurveyResponseItem,
+    nextResponses: SurveyResponseItem[],
+  ) => {
+    const nextStatus = getSurveyCompletionStatus({
+      ...session,
+      surveyResponses: nextResponses,
+    });
+
+    if (isDualSurvey && currentTarget === 'BUY' && !nextStatus.notBuyDone) {
+      setCurrentTarget('NOT_BUY');
+      const firstPendingIdx = unboughtProducts.findIndex((p) =>
+        nextStatus.remainingProducts.includes(p),
+      );
+      setActiveProductIndex(firstPendingIdx >= 0 ? firstPendingIdx : 0);
+      return;
+    }
+
+    if (
+      currentTarget === 'NOT_BUY' &&
+      isPerProductNotBuy &&
+      nextStatus.remainingProducts.length > 0
+    ) {
+      const nextIdx = unboughtProducts.findIndex((p) =>
+        nextStatus.remainingProducts.includes(p),
+      );
+      if (nextIdx >= 0) {
+        setActiveProductIndex(nextIdx);
+        return;
+      }
+    }
+
+    if (isDualSurvey && !nextStatus.buyDone) {
+      setCurrentTarget('BUY');
+      return;
+    }
+
+    onComplete(savedRes, nextResponses);
   };
 
   const handleSubmit = async () => {
@@ -261,51 +455,29 @@ export function SessionSurveyModal({
     setBusy(true);
     setError('');
     try {
-      const formattedAnswers: SurveyAnswer[] = questions.map((q) => {
-        let finalAnswer: string | string[];
-        const raw = answers[q.id];
-        if (q.questionType === 'MULTIPLE_CHOICE') {
-          const list = (raw as string[]) || [];
-          finalAnswer = list.map((item) =>
-            item === 'OTHER'
-              ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
-              : item,
-          );
-        } else {
-          finalAnswer =
-            raw === 'OTHER'
-              ? `อื่น ๆ: ${(otherTexts[q.id] || '').trim()}`
-              : (raw as string) || '';
-        }
-        return {
-          questionId: q.id,
-          questionTitle: q.title,
-          questionType: q.questionType,
-          answer: finalAnswer,
-        };
-      });
+      const formattedAnswers = buildFormattedAnswers(
+        questions,
+        answers,
+        otherTexts,
+      );
 
       const res = await submitSurveyResponseApi({
         sessionId: session.id,
         target: currentTarget,
+        productName: activeProductName,
         answers: formattedAnswers,
         completed: true,
         unboughtProducts:
-          currentTarget === 'NOT_BUY' ? unboughtProducts : undefined,
+          currentTarget === 'NOT_BUY'
+            ? activeProductName
+              ? [activeProductName]
+              : unboughtProducts
+            : undefined,
       });
 
-      const nextResponses = [
-        ...recordedResponses.filter((r) => r.target !== currentTarget),
-        res,
-      ];
+      const nextResponses = upsertSurveyResponseInList(recordedResponses, res);
       setRecordedResponses(nextResponses);
-
-      if (isDualSurvey && currentTarget === 'BUY' && !notBuyCompleted) {
-        // Advance to step 2: NOT_BUY
-        setCurrentTarget('NOT_BUY');
-      } else {
-        onComplete(res, nextResponses);
-      }
+      advanceAfterSave(res, nextResponses);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'บันทึกแบบสำรวจไม่สำเร็จ');
     } finally {
@@ -313,36 +485,141 @@ export function SessionSurveyModal({
     }
   };
 
+  const handleApplyToRemaining = async () => {
+    if (!session.id || !isPerProductNotBuy || !activeProductName) return;
+
+    if (!allAnswered) {
+      setError('กรุณาตอบคำถามของสินค้าปัจจุบันให้ครบก่อนคัดลอกไปยังสินค้าที่เหลือ');
+      return;
+    }
+
+    setBusy(true);
+    setError('');
+    try {
+      const formattedAnswers = buildFormattedAnswers(
+        questions,
+        answers,
+        otherTexts,
+      );
+      const productsToSave = [activeProductName, ...otherRemainingProducts];
+      let nextResponses = recordedResponses;
+      let lastRes: SurveyResponseItem | undefined;
+
+      for (const pName of productsToSave) {
+        const res = await submitSurveyResponseApi({
+          sessionId: session.id,
+          target: 'NOT_BUY',
+          productName: pName,
+          answers: formattedAnswers,
+          completed: true,
+          unboughtProducts: [pName],
+        });
+        nextResponses = upsertSurveyResponseInList(nextResponses, res);
+        lastRes = res;
+      }
+
+      setRecordedResponses(nextResponses);
+
+      // Update drafts for those copied products in case staff jumps back before closing
+      setDraftAnswersByKey((prev) => {
+        const next = { ...prev };
+        for (const pName of otherRemainingProducts) {
+          next[`NOT_BUY::${pName}`] = { ...answers };
+        }
+        return next;
+      });
+      setDraftOtherTextsByKey((prev) => {
+        const next = { ...prev };
+        for (const pName of otherRemainingProducts) {
+          next[`NOT_BUY::${pName}`] = { ...otherTexts };
+        }
+        return next;
+      });
+
+      if (lastRes) {
+        advanceAfterSave(lastRes, nextResponses);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'บันทึกคำตอบไปยังสินค้าที่เหลือไม่สำเร็จ',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const titleText = isDualSurvey
     ? 'แบบสำรวจความคิดเห็นของลูกค้า (2 ขั้นตอน)'
-    : 'แบบสำรวจความคิดเห็นของลูกค้า';
+    : unboughtProducts.length > 1
+      ? `แบบสำรวจสินค้าที่ไม่ได้ซื้อ (${unboughtProducts.length} รายการ)`
+      : 'แบบสำรวจความคิดเห็นของลูกค้า';
+
+  const submitButtonLabel = busy
+    ? 'กำลังบันทึก...'
+    : isDualSurvey && currentTarget === 'BUY' && !notBuyCompleted
+      ? 'บันทึกและไปขั้นตอนถัดไป (2/2)'
+      : isPerProductNotBuy && otherRemainingProducts.length > 0
+        ? 'บันทึกและไปสินค้าถัดไป'
+        : isDualSurvey && currentTarget === 'NOT_BUY' && !buyCompleted
+          ? 'บันทึกและไปขั้นตอนการซื้อ'
+          : 'บันทึก';
 
   const modalFooter =
     !loading && questions.length > 0 ? (
-      <div className="survey-modal-footer">
+      <div
+        className="survey-modal-footer"
+        style={{ flexWrap: 'wrap', gap: '8px' }}
+      >
         <Button variant="secondary" onClick={handlePostpone} disabled={busy}>
           ไว้ทำทีหลัง
         </Button>
-        <Button
-          variant="primary"
-          onClick={handleSubmit}
-          disabled={!allAnswered || busy}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+          }}
         >
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
+          {isPerProductNotBuy && otherRemainingProducts.length > 0 && (
+            <Button
+              variant="secondary"
+              onClick={handleApplyToRemaining}
+              disabled={!allAnswered || busy}
+              title="บันทึกคำตอบชุดนี้ให้กับสินค้าปัจจุบันและสินค้าที่ยังไม่ได้ทำทั้งหมด"
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <CopyCheck size={15} />
+                ใช้กับที่เหลือทั้งหมด (+{otherRemainingProducts.length})
+              </span>
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={!allAnswered || busy}
           >
-            <ClipboardCheck size={16} />
-            {busy
-              ? 'กำลังบันทึก...'
-              : isDualSurvey && currentTarget === 'BUY' && !notBuyCompleted
-                ? 'บันทึกและไปขั้นตอนถัดไป (2/2)'
-                : 'บันทึก'}
-          </span>
-        </Button>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <ClipboardCheck size={16} />
+              {submitButtonLabel}
+            </span>
+          </Button>
+        </div>
       </div>
     ) : undefined;
 
@@ -365,7 +642,10 @@ export function SessionSurveyModal({
       closeOnEscape={false}
       footer={modalFooter}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div
+        ref={topAnchorRef}
+        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+      >
         {error && <Notice error>{error}</Notice>}
 
         {/* D198: 2-Step indicator for dual surveys */}
@@ -381,7 +661,10 @@ export function SessionSurveyModal({
           >
             <button
               type="button"
-              onClick={() => setCurrentTarget('BUY')}
+              onClick={() => {
+                setError('');
+                setCurrentTarget('BUY');
+              }}
               style={{
                 flex: 1,
                 padding: '9px 12px',
@@ -435,7 +718,10 @@ export function SessionSurveyModal({
 
             <button
               type="button"
-              onClick={() => setCurrentTarget('NOT_BUY')}
+              onClick={() => {
+                setError('');
+                setCurrentTarget('NOT_BUY');
+              }}
               style={{
                 flex: 1,
                 padding: '9px 12px',
@@ -482,63 +768,178 @@ export function SessionSurveyModal({
                   2. แบบสำรวจ: สินค้าแนะนำที่ไม่ซื้อ
                 </span>
                 <span style={{ fontSize: '11px', color: '#64748b' }}>
-                  {notBuyCompleted ? 'บันทึกแล้ว' : 'ขั้นตอนที่ 2'}
+                  {notBuyCompleted
+                    ? 'บันทึกครบแล้ว'
+                    : notBuyTotalCount > 1
+                      ? `ทำแล้ว ${notBuyCompletedCount}/${notBuyTotalCount} สินค้า`
+                      : 'ขั้นตอนที่ 2'}
                 </span>
               </div>
             </button>
           </div>
         )}
 
-        {/* D198: Highlight unbought recommended items if on NOT_BUY step */}
-        {currentTarget === 'NOT_BUY' && unboughtProducts.length > 0 && (
+        {/* D203: Per-product tabs & spotlight banner for NOT_BUY surveys */}
+        {isPerProductNotBuy && activeProductName && (
           <div
             style={{
               background: '#fffbeb',
               border: '1.5px solid #fcd34d',
               borderRadius: '10px',
               padding: '12px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
             }}
           >
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'space-between',
                 gap: '8px',
-                marginBottom: '8px',
+                flexWrap: 'wrap',
               }}
             >
-              <PackageX size={18} color="#d97706" style={{ flexShrink: 0 }} />
-              <strong style={{ fontSize: '13.5px', color: '#92400e' }}>
-                รายการสินค้าที่แนะนำ และลูกค้าไม่ได้ซื้อ ({unboughtProducts.length} รายการ):
-              </strong>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {unboughtProducts.map((pName, pIdx) => (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <PackageX size={18} color="#d97706" style={{ flexShrink: 0 }} />
+                <strong style={{ fontSize: '13.5px', color: '#92400e' }}>
+                  {isDualSurvey
+                    ? `สินค้าแนะนำที่ไม่ได้ซื้อ (${notBuyCompletedCount}/${unboughtProducts.length} รายการ)`
+                    : `สินค้าที่ลูกค้าไม่ได้ซื้อ (${notBuyCompletedCount}/${unboughtProducts.length} รายการ)`}
+                </strong>
+              </div>
+              {unboughtProducts.length > 1 && (
                 <span
-                  key={pIdx}
                   style={{
-                    background: '#fef3c7',
+                    fontSize: '11.5px',
                     color: '#92400e',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    padding: '3px 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #fde68a',
+                    fontWeight: 500,
                   }}
                 >
-                  • {pName}
+                  ตอบแยกทีละสินค้า
                 </span>
-              ))}
+              )}
             </div>
-            <p
+
+            {/* Product selector tabs */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {unboughtProducts.map((pName, pIdx) => {
+                const isActive = pIdx === activeProductIndex;
+                const isDone = completedProducts.includes(pName);
+                const isPart = !isDone && partialProducts.includes(pName);
+                return (
+                  <button
+                    key={pName}
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setActiveProductIndex(pIdx);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 11px',
+                      borderRadius: '8px',
+                      fontSize: '12.5px',
+                      fontWeight: isActive ? 700 : 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                      border: isActive
+                        ? '2px solid #0abab5'
+                        : isDone
+                          ? '1.5px solid #86efac'
+                          : '1.5px solid #fde68a',
+                      background: isActive
+                        ? '#f0fdfa'
+                        : isDone
+                          ? '#dcfce7'
+                          : '#ffffff',
+                      color: isActive
+                        ? '#0f766e'
+                        : isDone
+                          ? '#166534'
+                          : '#78350f',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '50%',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        background: isDone
+                          ? '#16a34a'
+                          : isActive
+                            ? '#0abab5'
+                            : isPart
+                              ? '#f59e0b'
+                              : '#fde68a',
+                        color: isDone || isActive || isPart ? '#ffffff' : '#92400e',
+                      }}
+                    >
+                      {isDone ? <Check size={11} strokeWidth={3} /> : pIdx + 1}
+                    </span>
+                    <span>{pName}</span>
+                    {isPart && !isActive && (
+                      <span style={{ fontSize: '10.5px', color: '#b45309' }}>
+                        (ค้างทำ)
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active product spotlight */}
+            <div
               style={{
-                margin: '8px 0 0',
-                fontSize: '12px',
-                color: '#78350f',
+                background: '#ffffff',
+                border: '1px solid #fde68a',
+                borderRadius: '8px',
+                padding: '8px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
               }}
             >
-              พนักงานสอบถามเหตุผลที่ไม่ซื้อสินค้าแนะนำข้างต้น และบันทึกคำตอบลงในแบบสำรวจ
-            </p>
+              <div style={{ fontSize: '13px', color: '#78350f' }}>
+                กำลังตอบสำหรับสินค้า:{' '}
+                <strong style={{ color: '#0f172a', fontSize: '13.5px' }}>
+                  {activeProductName}
+                </strong>
+              </div>
+              {unboughtProducts.length > 1 && (
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    color: '#0f766e',
+                    background: '#f0fdfa',
+                    border: '1px solid #99f6e4',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  ชิ้นที่ {activeProductIndex + 1} / {unboughtProducts.length}
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -592,7 +993,9 @@ export function SessionSurveyModal({
               style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
             >
               <p className="muted" style={{ margin: 0, fontSize: '13px' }}>
-                พนักงานสอบถามความคิดเห็นจากลูกค้าและบันทึกคำตอบลงในแบบสำรวจ
+                {isPerProductNotBuy && activeProductName
+                  ? `พนักงานสอบถามเหตุผลที่ลูกค้าไม่ได้ซื้อ "${activeProductName}" และบันทึกคำตอบลงในแบบสำรวจ`
+                  : 'พนักงานสอบถามความคิดเห็นจากลูกค้าและบันทึกคำตอบลงในแบบสำรวจ'}
               </p>
               {questions.some((q) => q.requiredNow) && (
                 <p
@@ -821,10 +1224,7 @@ export function SessionSurveyModal({
                                 placeholder="โปรดระบุรายละเอียด..."
                                 value={otherTexts[q.id] || ''}
                                 onChange={(e) =>
-                                  setOtherTexts({
-                                    ...otherTexts,
-                                    [q.id]: e.target.value,
-                                  })
+                                  handleOtherTextChange(q.id, e.target.value)
                                 }
                                 style={{
                                   padding: '8px 12px',
@@ -1004,10 +1404,7 @@ export function SessionSurveyModal({
                                 placeholder="โปรดระบุรายละเอียด..."
                                 value={otherTexts[q.id] || ''}
                                 onChange={(e) =>
-                                  setOtherTexts({
-                                    ...otherTexts,
-                                    [q.id]: e.target.value,
-                                  })
+                                  handleOtherTextChange(q.id, e.target.value)
                                 }
                                 style={{
                                   padding: '8px 12px',

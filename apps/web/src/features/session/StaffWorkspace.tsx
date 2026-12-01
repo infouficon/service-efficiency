@@ -61,6 +61,7 @@ import {
   receiptTypeBadgeLabel,
   receiptTypeLabel,
   stateLabel,
+  upsertSurveyResponseInList,
   type StepAction,
 } from './workflow';
 import {
@@ -832,10 +833,7 @@ export function StaffWorkspace({
       if (allResponses && allResponses.length > 0) {
         finalResponses = allResponses;
       } else if (response) {
-        const existing = finalResponses.filter(
-          (r) => r.target !== response.target,
-        );
-        finalResponses = [...existing, response];
+        finalResponses = upsertSurveyResponseInList(finalResponses, response);
       }
       const updatedS: MockSession = {
         ...surveyModal.session,

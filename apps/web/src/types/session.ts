@@ -337,6 +337,7 @@ export interface SurveyResponseItem {
   id: string;
   sessionId: string;
   target: SurveyTarget;
+  productName?: string | null;
   actorStaffId: string;
   completed?: boolean;
   unboughtProducts?: string[];

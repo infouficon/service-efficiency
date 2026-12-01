@@ -886,6 +886,7 @@ export async function reorderSurveyQuestionsApi(
 export async function submitSurveyResponseApi(data: {
   sessionId: string;
   target: SurveyTarget;
+  productName?: string | null;
   completed?: boolean;
   unboughtProducts?: string[];
   answers: SurveyAnswer[];

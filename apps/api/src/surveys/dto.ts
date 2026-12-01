@@ -148,6 +148,11 @@ export class SubmitSurveyResponseDto {
   completed?: boolean;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  productName?: string;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   unboughtProducts?: string[];

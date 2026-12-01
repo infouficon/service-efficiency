@@ -12,7 +12,10 @@ import {
 import { Button, Modal, Panel } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { SessionSurveyModal } from '../session/SessionSurveyModal';
-import { getUnboughtRecommendedProducts } from '../session/workflow';
+import {
+  getSurveyCompletionStatus,
+  upsertSurveyResponseInList,
+} from '../session/workflow';
 import type {
   MockSession,
   MockUser,
@@ -105,57 +108,31 @@ export function SurveyWorkspace({
       isDual?: boolean;
       buyDone?: boolean;
       notBuyDone?: boolean;
+      notBuyCompletedCount?: number;
+      notBuyTotalCount?: number;
       unboughtProducts?: string[];
     }
     const pending: SurveyWorkspaceItem[] = [];
     const completed: SurveyWorkspaceItem[] = [];
 
     for (const s of eligibleSessions) {
-      const isCancelled =
-        s.outcome === 'CUSTOMER_CANCELLED' ||
-        Boolean(s.timestamps.cancelled_at);
-      const unbought = getUnboughtRecommendedProducts(s);
-      const isDual = !isCancelled && unbought.length > 0;
+      const status = getSurveyCompletionStatus(s);
+      const workspaceItem: SurveyWorkspaceItem = {
+        session: s,
+        target: status.nextTarget,
+        isPartial: status.isPartial,
+        isDual: status.isDual,
+        buyDone: status.buyDone,
+        notBuyDone: status.notBuyDone,
+        notBuyCompletedCount: status.notBuyCompletedCount,
+        notBuyTotalCount: status.notBuyTotalCount,
+        unboughtProducts: status.unboughtProducts,
+      };
 
-      if (isDual) {
-        const existingBuy = s.surveyResponses?.find((r) => r.target === 'BUY');
-        const existingNotBuy = s.surveyResponses?.find((r) => r.target === 'NOT_BUY');
-        const buyDone = Boolean(existingBuy && existingBuy.completed !== false);
-        const notBuyDone = Boolean(existingNotBuy && existingNotBuy.completed !== false);
-
-        if (buyDone && notBuyDone) {
-          completed.push({
-            session: s,
-            target: 'BUY',
-            isDual: true,
-            buyDone: true,
-            notBuyDone: true,
-            unboughtProducts: unbought,
-          });
-        } else {
-          const isPartial =
-            existingBuy?.completed === false || existingNotBuy?.completed === false;
-          const nextTarget: SurveyTarget = !buyDone ? 'BUY' : 'NOT_BUY';
-          pending.push({
-            session: s,
-            target: nextTarget,
-            isPartial,
-            isDual: true,
-            buyDone,
-            notBuyDone,
-            unboughtProducts: unbought,
-          });
-        }
+      if (status.allDone) {
+        completed.push(workspaceItem);
       } else {
-        const target: SurveyTarget = isCancelled ? 'NOT_BUY' : 'BUY';
-        const existing = s.surveyResponses?.find((r) => r.target === target);
-
-        if (existing && existing.completed !== false) {
-          completed.push({ session: s, target });
-        } else {
-          const isPartial = existing?.completed === false;
-          pending.push({ session: s, target, isPartial });
-        }
+        pending.push(workspaceItem);
       }
     }
 
@@ -190,18 +167,16 @@ export function SurveyWorkspace({
       if (allResponses && allResponses.length > 0) {
         finalResponses = allResponses;
       } else if (response) {
-        const existing = finalResponses.filter(
-          (r) => r.target !== response.target,
-        );
-        finalResponses = [...existing, response];
+        finalResponses = upsertSurveyResponseInList(finalResponses, response);
       }
       const updatedS: MockSession = {
         ...surveyModal.session,
         surveyResponses: finalResponses,
       };
       onUpdateSession(updatedS);
+      const nextStatus = getSurveyCompletionStatus(updatedS);
       toast.success(
-        response?.completed === false
+        !nextStatus.allDone
           ? 'บันทึกคำตอบเบื้องต้นแล้ว (ค้างทำแบบสำรวจต่อในภายหลัง)'
           : 'บันทึกผลการทำแบบสำรวจสำเร็จ',
       );
@@ -428,6 +403,8 @@ export function SurveyWorkspace({
                 isDual,
                 buyDone,
                 notBuyDone,
+                notBuyCompletedCount = 0,
+                notBuyTotalCount = 0,
               } = item;
               const isBuy = target === 'BUY';
               const timeStr = formatTime(
@@ -564,7 +541,9 @@ export function SurveyWorkspace({
                           >
                             {notBuyDone
                               ? 'สินค้าแนะนำ: สำเร็จ'
-                              : 'สินค้าแนะนำ: ค้างทำ'}
+                              : notBuyTotalCount > 1
+                                ? `สินค้าแนะนำ: ${notBuyCompletedCount}/${notBuyTotalCount}`
+                                : 'สินค้าแนะนำ: ค้างทำ'}
                           </span>
                         </>
                       ) : (
@@ -580,7 +559,11 @@ export function SurveyWorkspace({
                             flexShrink: 0,
                           }}
                         >
-                          {isBuy ? 'ซื้อสินค้า' : 'ไม่ซื้อ / ยกเลิก'}
+                          {isBuy
+                            ? 'ซื้อสินค้า'
+                            : notBuyTotalCount > 1
+                              ? `ไม่ซื้อ (${notBuyCompletedCount}/${notBuyTotalCount})`
+                              : 'ไม่ซื้อ / ยกเลิก'}
                         </span>
                       )}
 
@@ -755,7 +738,9 @@ export function SurveyWorkspace({
                       >
                         {sr.target === 'BUY'
                           ? 'แบบสำรวจ: การซื้อสินค้า (BUY)'
-                          : 'แบบสำรวจ: สินค้าแนะนำที่ไม่ได้ซื้อ (NOT_BUY)'}
+                          : sr.productName
+                            ? `แบบสำรวจ: ไม่ซื้อ — ${sr.productName}`
+                            : 'แบบสำรวจ: สินค้าแนะนำที่ไม่ได้ซื้อ (NOT_BUY)'}
                       </strong>
                       <span style={{ fontSize: '11.5px', color: '#64748b' }}>
                         {new Date(sr.createdAt).toLocaleString('th-TH')}
@@ -763,8 +748,9 @@ export function SurveyWorkspace({
                     </div>
 
                     {sr.target === 'NOT_BUY' &&
-                      Array.isArray(sr.unboughtProducts) &&
-                      sr.unboughtProducts.length > 0 && (
+                      (sr.productName ||
+                        (Array.isArray(sr.unboughtProducts) &&
+                          sr.unboughtProducts.length > 0)) && (
                         <div
                           style={{
                             fontSize: '12px',
@@ -775,8 +761,10 @@ export function SurveyWorkspace({
                             border: '1px solid #fde68a',
                           }}
                         >
-                          สินค้าแนะนำที่ไม่ได้ซื้อ:{' '}
-                          <strong>{sr.unboughtProducts.join(', ')}</strong>
+                          สินค้าที่ไม่ได้ซื้อ:{' '}
+                          <strong>
+                            {sr.productName || sr.unboughtProducts?.join(', ')}
+                          </strong>
                         </div>
                       )}
 

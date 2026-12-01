@@ -341,11 +341,21 @@ const EXPORT_CATEGORIES: ExportCategory[] = [
         getValue: (s) => {
           if (!s.surveyResponses || s.surveyResponses.length === 0) return '';
           return s.surveyResponses
-            .map((sr) =>
-              (sr.answers || [])
-                .map((a) => `${a.questionTitle}: ${Array.isArray(a.answer) ? a.answer.join(', ') : a.answer}`)
-                .join(' | '),
-            )
+            .map((sr) => {
+              const prefix =
+                sr.target === 'NOT_BUY' && sr.productName
+                  ? `[${sr.productName}] `
+                  : '';
+              return (
+                prefix +
+                (sr.answers || [])
+                  .map(
+                    (a) =>
+                      `${a.questionTitle}: ${Array.isArray(a.answer) ? a.answer.join(', ') : a.answer}`,
+                  )
+                  .join(' | ')
+              );
+            })
             .join(' || ');
         },
       },
@@ -353,16 +363,18 @@ const EXPORT_CATEGORIES: ExportCategory[] = [
         key: 'unboughtRecommended',
         label: 'สินค้าแนะนำที่ไม่ได้ซื้อ',
         getValue: (s) => {
-          const notBuySr = (s.surveyResponses || []).find(
-            (sr) =>
-              sr.target === 'NOT_BUY' &&
-              Array.isArray(sr.unboughtProducts) &&
-              sr.unboughtProducts.length > 0,
-          );
-          if (notBuySr && Array.isArray(notBuySr.unboughtProducts)) {
-            return notBuySr.unboughtProducts.join('; ');
+          const names: string[] = [];
+          for (const sr of s.surveyResponses || []) {
+            if (sr.target !== 'NOT_BUY') continue;
+            if (sr.productName?.trim()) {
+              names.push(sr.productName.trim());
+            } else if (Array.isArray(sr.unboughtProducts)) {
+              for (const p of sr.unboughtProducts) {
+                if (p?.trim()) names.push(p.trim());
+              }
+            }
           }
-          return '';
+          return [...new Set(names)].join('; ');
         },
       },
       {
@@ -720,17 +732,19 @@ function ExportModal({
       key: `survey_q_${encodeURIComponent(title)}`,
       label: `[Survey] ${title}`,
       getValue: (s: MockSession) => {
+        const matches: string[] = [];
         for (const sr of s.surveyResponses ?? []) {
           const matched = (sr.answers ?? []).find(
             (a) => a.questionTitle?.trim() === title,
           );
           if (matched && matched.answer !== undefined && matched.answer !== null) {
-            return Array.isArray(matched.answer)
+            const val = Array.isArray(matched.answer)
               ? matched.answer.join(', ')
               : String(matched.answer);
+            matches.push(sr.productName ? `[${sr.productName}] ${val}` : val);
           }
         }
-        return '';
+        return matches.join(' | ');
       },
     }));
 
@@ -1710,11 +1724,21 @@ export function SessionLogsWorkspace({
                 {selectedSession.surveyResponses.map((sr) => (
                   <div key={sr.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
                     <div style={{ fontSize: '12px', color: '#64748b' }}>
-                      ประเภท: <strong>{sr.target === 'BUY' ? 'กรณีซื้อ (BUY)' : 'กรณีไม่ซื้อ (NOT_BUY)'}</strong> · บันทึกโดย Staff: {sr.actorStaffId} ({new Date(sr.createdAt).toLocaleString('th-TH')})
+                      ประเภท:{' '}
+                      <strong>
+                        {sr.target === 'BUY'
+                          ? 'กรณีซื้อ (BUY)'
+                          : sr.productName
+                            ? `กรณีไม่ซื้อ — ${sr.productName}`
+                            : 'กรณีไม่ซื้อ (NOT_BUY)'}
+                      </strong>{' '}
+                      · บันทึกโดย Staff: {sr.actorStaffId} (
+                      {new Date(sr.createdAt).toLocaleString('th-TH')})
                     </div>
                     {sr.target === 'NOT_BUY' &&
-                      Array.isArray(sr.unboughtProducts) &&
-                      sr.unboughtProducts.length > 0 && (
+                      (sr.productName ||
+                        (Array.isArray(sr.unboughtProducts) &&
+                          sr.unboughtProducts.length > 0)) && (
                         <div
                           style={{
                             fontSize: '12px',
@@ -1725,8 +1749,10 @@ export function SessionLogsWorkspace({
                             border: '1px solid #fde68a',
                           }}
                         >
-                          สินค้าแนะนำที่ไม่ได้ซื้อ:{' '}
-                          <strong>{sr.unboughtProducts.join(', ')}</strong>
+                          สินค้าที่ไม่ได้ซื้อ:{' '}
+                          <strong>
+                            {sr.productName || sr.unboughtProducts?.join(', ')}
+                          </strong>
                         </div>
                       )}
                     {sr.answers && Array.isArray(sr.answers) && sr.answers.map((ans, aIdx) => (

@@ -36,6 +36,9 @@ import {
   serialsLeft,
   serialsComplete,
   getUnboughtRecommendedProducts,
+  getUnboughtProductsForSurvey,
+  getSurveyCompletionStatus,
+  upsertSurveyResponseInList,
 } from '../src/features/session/workflow.ts';
 import { qrCode } from '../src/utils/qr.ts';
 import { stages } from '../src/constants/options.ts';
@@ -957,4 +960,163 @@ test('D198: getUnboughtRecommendedProducts extracts items marked RECOMMENDED or 
 
   // If no recommendationRecords, returns empty array
   assert.deepEqual(getUnboughtRecommendedProducts({ ...session, recommendationRecords: [] }), []);
+});
+
+test('D203: getUnboughtProductsForSurvey covers both dual-survey recommendations and cancelled interested+recommended items', () => {
+  // Cancelled session with interested main products, accessories, and recommended items (deduplicated)
+  const cancelledSession = {
+    ...fixture(),
+    outcome: 'CUSTOMER_CANCELLED',
+    timestamps: { cancelled_at: '2026-12-01T10:00:00Z' },
+    selection: {
+      items: [
+        {
+          product: {
+            sku: 'SKU-IPHONE-17-PRO',
+            product: 'iPhone 17 Pro 256GB',
+            model: 'iPhone 17 Pro',
+          },
+        },
+        {
+          product: {
+            sku: 'SKU-IPAD-AIR',
+            product: 'iPad Air M3',
+            model: 'iPad Air',
+          },
+        },
+      ],
+      accessories: {
+        'Tempered Glass': '1',
+      },
+    },
+    recommendationRecords: [
+      { id: 'r1', name: 'iPad Air M3', skuCode: '', status: 'INTERESTED' }, // duplicate case-insensitive
+      { id: 'r2', name: 'AppleCare+', skuCode: '', status: 'RECOMMENDED' },
+      { id: 'r3', name: 'AirPods Pro', skuCode: '', status: 'OWNED' },
+    ],
+  };
+
+  assert.deepEqual(getUnboughtProductsForSurvey(cancelledSession), [
+    'iPhone 17 Pro 256GB',
+    'iPad Air M3',
+    'Tempered Glass',
+    'AppleCare+',
+  ]);
+
+  // Cancelled session with no products recorded falls back to [] (single general NOT_BUY)
+  const emptyCancelled = {
+    ...fixture(),
+    outcome: 'CUSTOMER_CANCELLED',
+    timestamps: { cancelled_at: '2026-12-01T10:00:00Z' },
+    selection: { items: [], accessories: {} },
+    recommendationRecords: [],
+  };
+  assert.deepEqual(getUnboughtProductsForSurvey(emptyCancelled), []);
+});
+
+test('D203: getSurveyCompletionStatus tracks per-product NOT_BUY completion, partial progress, upsert, and legacy compatibility', () => {
+  const dualSession = {
+    ...fixture(),
+    confirmed: true,
+    selection: {
+      items: [{ product: { sku: 'SKU-1', product: 'iPhone 17', model: 'iPhone 17' } }],
+      accessories: {},
+    },
+    recommendationRecords: [
+      { id: 'r1', name: 'ฟิล์มกระจก', skuCode: 'G1', status: 'RECOMMENDED' },
+      { id: 'r2', name: 'เคสกันกระแทก', skuCode: 'C1', status: 'INTERESTED' },
+    ],
+    surveyResponses: [],
+  };
+
+  // Initially nothing done
+  const s0 = getSurveyCompletionStatus(dualSession);
+  assert.equal(s0.isDual, true);
+  assert.equal(s0.buyDone, false);
+  assert.equal(s0.notBuyDone, false);
+  assert.equal(s0.notBuyCompletedCount, 0);
+  assert.equal(s0.notBuyTotalCount, 2);
+  assert.equal(s0.allDone, false);
+  assert.equal(s0.nextTarget, 'BUY');
+
+  // After BUY + 1 of 2 NOT_BUY products done
+  let responses = upsertSurveyResponseInList([], {
+    id: 'sr-buy',
+    sessionId: 's1',
+    target: 'BUY',
+    productName: null,
+    actorStaffId: '1001',
+    completed: true,
+    answers: [],
+    createdAt: '2026-12-01T10:00:00Z',
+  });
+  responses = upsertSurveyResponseInList(responses, {
+    id: 'sr-nb-1',
+    sessionId: 's1',
+    target: 'NOT_BUY',
+    productName: 'ฟิล์มกระจก',
+    actorStaffId: '1001',
+    completed: true,
+    unboughtProducts: ['ฟิล์มกระจก'],
+    answers: [],
+    createdAt: '2026-12-01T10:01:00Z',
+  });
+
+  const s1 = getSurveyCompletionStatus({ ...dualSession, surveyResponses: responses });
+  assert.equal(s1.buyDone, true);
+  assert.equal(s1.notBuyDone, false);
+  assert.equal(s1.notBuyCompletedCount, 1);
+  assert.equal(s1.notBuyTotalCount, 2);
+  assert.deepEqual(s1.completedProducts, ['ฟิล์มกระจก']);
+  assert.deepEqual(s1.remainingProducts, ['เคสกันกระแทก']);
+  assert.equal(s1.isPartial, true);
+  assert.equal(s1.allDone, false);
+  assert.equal(s1.nextTarget, 'NOT_BUY');
+
+  // Updating product 1 keeps product 2 separate; adding product 2 finishes all
+  responses = upsertSurveyResponseInList(responses, {
+    id: 'sr-nb-2',
+    sessionId: 's1',
+    target: 'NOT_BUY',
+    productName: 'เคสกันกระแทก',
+    actorStaffId: '1001',
+    completed: true,
+    unboughtProducts: ['เคสกันกระแทก'],
+    answers: [],
+    createdAt: '2026-12-01T10:02:00Z',
+  });
+  assert.equal(responses.length, 3);
+  const s2 = getSurveyCompletionStatus({ ...dualSession, surveyResponses: responses });
+  assert.equal(s2.notBuyDone, true);
+  assert.equal(s2.notBuyCompletedCount, 2);
+  assert.equal(s2.allDone, true);
+
+  // Legacy single NOT_BUY response (productName: null) remains completed so old sessions stay done
+  const legacySession = {
+    ...dualSession,
+    surveyResponses: [
+      {
+        id: 'sr-buy',
+        sessionId: 's1',
+        target: 'BUY',
+        actorStaffId: '1001',
+        completed: true,
+        answers: [],
+        createdAt: '2026-11-26T10:00:00Z',
+      },
+      {
+        id: 'sr-nb-legacy',
+        sessionId: 's1',
+        target: 'NOT_BUY',
+        actorStaffId: '1001',
+        completed: true,
+        unboughtProducts: ['ฟิล์มกระจก', 'เคสกันกระแทก'],
+        answers: [],
+        createdAt: '2026-11-26T10:01:00Z',
+      },
+    ],
+  };
+  const sLegacy = getSurveyCompletionStatus(legacySession);
+  assert.equal(sLegacy.allDone, true);
+  assert.equal(sLegacy.notBuyCompletedCount, 2);
 });

@@ -186,11 +186,22 @@ export class SurveysService {
     }
 
     const now = new Date();
+    const normalizedProductName = dto.productName?.trim() || null;
+    const resolvedUnboughtProducts =
+      dto.unboughtProducts !== undefined
+        ? dto.unboughtProducts
+        : normalizedProductName && dto.target === 'NOT_BUY'
+          ? [normalizedProductName]
+          : undefined;
 
     return this.prisma.$transaction(async (tx) => {
-      // D144: Check if an existing response already exists for this session & target (e.g. from a partial save)
+      // D144, D203: Match existing response by session, target, and specific productName (null for BUY or general NOT_BUY)
       const existing = await tx.surveyResponse.findFirst({
-        where: { sessionId: session.id, target: dto.target },
+        where: {
+          sessionId: session.id,
+          target: dto.target,
+          productName: normalizedProductName,
+        },
       });
 
       let response: SurveyResponse;
@@ -201,9 +212,10 @@ export class SurveysService {
             actorStaffId: user.staffId,
             completed: dto.completed ?? true,
             answers: dto.answers as unknown as Prisma.InputJsonValue,
-            ...(dto.unboughtProducts !== undefined
+            ...(resolvedUnboughtProducts !== undefined
               ? {
-                  unboughtProducts: dto.unboughtProducts as unknown as Prisma.InputJsonValue,
+                  unboughtProducts:
+                    resolvedUnboughtProducts as unknown as Prisma.InputJsonValue,
                 }
               : {}),
             updatedAt: now,
@@ -214,12 +226,14 @@ export class SurveysService {
           data: {
             sessionId: session.id,
             target: dto.target,
+            productName: normalizedProductName,
             actorStaffId: user.staffId,
             completed: dto.completed ?? true,
             answers: dto.answers as unknown as Prisma.InputJsonValue,
-            ...(dto.unboughtProducts !== undefined
+            ...(resolvedUnboughtProducts !== undefined
               ? {
-                  unboughtProducts: dto.unboughtProducts as unknown as Prisma.InputJsonValue,
+                  unboughtProducts:
+                    resolvedUnboughtProducts as unknown as Prisma.InputJsonValue,
                 }
               : {}),
             createdAt: now,
@@ -236,10 +250,11 @@ export class SurveysService {
           createdAt: now,
           metadata: {
             target: dto.target,
+            productName: normalizedProductName,
             surveyResponseId: response.id,
             completed: response.completed,
             answersCount: dto.answers.length,
-            unboughtProducts: dto.unboughtProducts,
+            unboughtProducts: resolvedUnboughtProducts,
           },
         },
       });
@@ -323,9 +338,11 @@ export class SurveysService {
           }>)
         : [];
 
-      const unboughtText = Array.isArray(r.unboughtProducts)
-        ? (r.unboughtProducts as string[]).join(', ')
-        : '';
+      const unboughtText = r.productName
+        ? r.productName
+        : Array.isArray(r.unboughtProducts)
+          ? (r.unboughtProducts as string[]).join(', ')
+          : '';
 
       for (const a of answers) {
         const answerText = Array.isArray(a.answer)

@@ -42,7 +42,7 @@ import {
 import {
   isToday,
   getSessionMissingDescription,
-  getUnboughtRecommendedProducts,
+  getSurveyCompletionStatus,
   goodsToReturn,
   itemChangeNotice,
   needsStockAck,
@@ -255,20 +255,8 @@ export function App({
         s.state === 'COMPLETED';
       if (!isCancelled && !isBought) return false;
 
-      const unbought = getUnboughtRecommendedProducts(s);
-      const isDual = !isCancelled && unbought.length > 0;
-      if (isDual) {
-        const existingBuy = s.surveyResponses?.find((sr) => sr.target === 'BUY');
-        const existingNotBuy = s.surveyResponses?.find((sr) => sr.target === 'NOT_BUY');
-        const buyDone = existingBuy && existingBuy.completed !== false;
-        const notBuyDone = existingNotBuy && existingNotBuy.completed !== false;
-        return !buyDone || !notBuyDone;
-      }
-
-      const target = isCancelled ? 'NOT_BUY' : 'BUY';
-      const existing = s.surveyResponses?.find((sr) => sr.target === target);
-      const isCompleted = existing && existing.completed !== false;
-      return !isCompleted;
+      const status = getSurveyCompletionStatus(s);
+      return !status.allDone;
     }).length;
   }, [branchSessions]);
 

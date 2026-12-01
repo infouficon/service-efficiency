@@ -975,3 +975,184 @@ export function getUnboughtRecommendedProducts(session: MockSession): string[] {
   return [...new Set(unbought.filter(Boolean))];
 }
 
+/**
+ * D203: Extracts the ordered, deduplicated list of unbought products that need
+ * individual NOT_BUY survey responses:
+ * - For purchase sessions (dual survey): recommended/interested items from Step 3 that were not purchased.
+ * - For cancelled sessions (CUSTOMER_CANCELLED): interested/selected main items, selected accessories,
+ *   and recommended/interested items from Step 3. Returns [] if none were recorded (falls back to general NOT_BUY).
+ */
+export function getUnboughtProductsForSurvey(session: MockSession): string[] {
+  const isCancelled =
+    session.outcome === 'CUSTOMER_CANCELLED' ||
+    Boolean(session.timestamps?.cancelled_at);
+
+  if (!isCancelled) {
+    return getUnboughtRecommendedProducts(session);
+  }
+
+  const seen = new Set<string>();
+  const products: string[] = [];
+  const pushUnique = (raw?: string | null) => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    products.push(trimmed);
+  };
+
+  for (const it of session.selection?.items ?? []) {
+    pushUnique(it.product?.product || it.product?.modelName || it.product?.model);
+  }
+
+  if (session.selection?.accessories) {
+    for (const [key, qty] of Object.entries(session.selection.accessories)) {
+      if (Number(qty) > 0) {
+        pushUnique(key);
+      }
+    }
+  }
+
+  for (const rec of session.recommendationRecords ?? []) {
+    if (rec.status === 'RECOMMENDED' || rec.status === 'INTERESTED') {
+      pushUnique(rec.name);
+    }
+  }
+
+  return products;
+}
+
+/**
+ * D203: Upserts a survey response into an existing list matching by (target, productName).
+ */
+export function upsertSurveyResponseInList(
+  list: NonNullable<MockSession['surveyResponses']>,
+  incoming: NonNullable<MockSession['surveyResponses']>[number],
+): NonNullable<MockSession['surveyResponses']> {
+  const incomingProduct = incoming.productName?.trim() || null;
+  const filtered = list.filter(
+    (r) =>
+      !(
+        r.target === incoming.target &&
+        (r.productName?.trim() || null) === incomingProduct
+      ),
+  );
+  return [...filtered, incoming];
+}
+
+export interface SurveyCompletionStatus {
+  isCancelled: boolean;
+  isDual: boolean;
+  unboughtProducts: string[];
+  buyDone: boolean;
+  notBuyDone: boolean;
+  notBuyCompletedCount: number;
+  notBuyTotalCount: number;
+  completedProducts: string[];
+  partialProducts: string[];
+  remainingProducts: string[];
+  isPartial: boolean;
+  allDone: boolean;
+  nextTarget: 'BUY' | 'NOT_BUY';
+}
+
+/**
+ * D198, D203: Computes unified completion state for a session's surveys
+ * (BUY + per-product NOT_BUY), preserving backwards compatibility with legacy
+ * single-row NOT_BUY responses (where productName is null/undefined).
+ */
+export function getSurveyCompletionStatus(
+  session: MockSession,
+): SurveyCompletionStatus {
+  const responses = session.surveyResponses ?? [];
+  const isCancelled =
+    session.outcome === 'CUSTOMER_CANCELLED' ||
+    Boolean(session.timestamps?.cancelled_at);
+  const unboughtProducts = getUnboughtProductsForSurvey(session);
+  const isDual = !isCancelled && unboughtProducts.length > 0;
+
+  const existingBuy = responses.find((r) => r.target === 'BUY');
+  const buyDone = isCancelled
+    ? true
+    : Boolean(existingBuy && existingBuy.completed !== false);
+
+  const completedProducts: string[] = [];
+  const partialProducts: string[] = [];
+  const remainingProducts: string[] = [];
+  let notBuyDone = true;
+  let notBuyCompletedCount = 0;
+  let notBuyTotalCount = 0;
+
+  if (isCancelled || isDual) {
+    if (unboughtProducts.length === 0) {
+      // Cancelled session with no specific products -> single general NOT_BUY survey
+      notBuyTotalCount = 1;
+      const existingGeneral = responses.find((r) => r.target === 'NOT_BUY');
+      notBuyDone = Boolean(existingGeneral && existingGeneral.completed !== false);
+      notBuyCompletedCount = notBuyDone ? 1 : 0;
+    } else {
+      notBuyTotalCount = unboughtProducts.length;
+      const legacyNotBuyDone = responses.some(
+        (r) => r.target === 'NOT_BUY' && !r.productName && r.completed !== false,
+      );
+      if (legacyNotBuyDone) {
+        completedProducts.push(...unboughtProducts);
+        notBuyCompletedCount = unboughtProducts.length;
+        notBuyDone = true;
+      } else {
+        for (const pName of unboughtProducts) {
+          const matched = responses.find(
+            (r) =>
+              r.target === 'NOT_BUY' &&
+              (r.productName?.trim() || '') === pName,
+          );
+          if (matched && matched.completed !== false) {
+            completedProducts.push(pName);
+          } else {
+            if (matched && matched.completed === false) {
+              partialProducts.push(pName);
+            }
+            remainingProducts.push(pName);
+          }
+        }
+        notBuyCompletedCount = completedProducts.length;
+        notBuyDone = notBuyCompletedCount === notBuyTotalCount;
+      }
+    }
+  }
+
+  const allDone = buyDone && notBuyDone;
+  const hasAnyIncompleteResponse = responses.some((r) => r.completed === false);
+  const isPartial =
+    !allDone &&
+    (hasAnyIncompleteResponse ||
+      partialProducts.length > 0 ||
+      (notBuyCompletedCount > 0 && !notBuyDone) ||
+      (isDual && buyDone && !notBuyDone));
+
+  const nextTarget: 'BUY' | 'NOT_BUY' = isCancelled
+    ? 'NOT_BUY'
+    : !buyDone
+      ? 'BUY'
+      : !notBuyDone
+        ? 'NOT_BUY'
+        : 'BUY';
+
+  return {
+    isCancelled,
+    isDual,
+    unboughtProducts,
+    buyDone,
+    notBuyDone,
+    notBuyCompletedCount,
+    notBuyTotalCount,
+    completedProducts,
+    partialProducts,
+    remainingProducts,
+    isPartial,
+    allDone,
+    nextTarget,
+  };
+}
+

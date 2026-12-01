@@ -3387,11 +3387,11 @@ Decisions:
    - `GET /surveys/export` CSV outputs one row per `(SurveyResponse, Question)` with `productName` populated in the `Unbought Products` column for direct Excel pivoting.
    - Legacy `NOT_BUY` responses with `productName = null` remain treated as completed for backward compatibility.
 3. **Modal UI & Staff Workflow (`SessionSurveyModal.tsx`):**
-   - Displays clickable per-product tabs with individual completion indicators (`✓`, partial, pending) and an active product spotlight header.
-   - Retains in-memory drafts across tab switches and caches survey questions per target for instant tab switching.
-   - Submitting a product saves that product's `SurveyResponse` and automatically advances to the next unfinished product.
-   - Provides a shortcut button "ใช้กับที่เหลือทั้งหมด (+N)" once the active product is fully answered, copying the same answers to all remaining unfinished products.
-   - Postpone ("ไว้ทำทีหลัง"): allows postponing immediately if the current product tab has no answers yet (keeping already-saved products intact); enforces `requiredNow` on the current product if partially answered.
+   - Renders each unbought product as a collapsible/expandable single-open accordion card styled in the web mint theme (`#0abab5` / `#f0fdfa`), headed by `ตอบแยกทีละสินค้า · ตอบแล้ว X/N รายการ`.
+   - Each card header displays a status circle (`✓` in mint when answered, step number when unanswered), bold product name, live answer summary (`สาเหตุ: ...` in teal) or status (`ยังไม่ได้ตอบ` / `ตอบบางส่วนแล้ว`), and a collapse/expand chevron (`▲`/`▼`).
+   - All product drafts stay in memory so staff can answer cards fluidly without waiting for per-item API calls, then click the bottom "บันทึก" button once to save all product responses together.
+   - Inside an expanded card (when multiple unbought items exist and the current card is complete), provides "ใช้คำตอบนี้กับที่เหลือทั้งหมด (+N)" (fills remaining unanswered cards in place so staff can verify/tweak before saving) and "ไปสินค้าถัดไป" (collapses current card and expands the next unanswered card).
+   - Postpone ("ไว้ทำทีหลัง"): saves all cards that have answers (completed as `completed: true`, partial as `completed: false`), skips unstarted cards cleanly, and validates `requiredNow` only on partially-answered cards.
 4. **Workspace, Nav Counter & Session Logs (`SurveyWorkspace.tsx`, `App.tsx`, `SessionLogsWorkspace.tsx`):**
    - Unified completion logic via `getSurveyCompletionStatus` showing per-product progress badges (e.g., `สินค้าแนะนำ: 1/3`, `ไม่ซื้อ (1/3)`).
    - "ดูผลสำรวจ" and Session Logs detail views clearly label each `NOT_BUY` response with its product name, and Session Logs CSV prefixes per-product answers as `[ชื่อสินค้า] คำตอบ`.

@@ -879,6 +879,13 @@ export function SessionLogsWorkspace({
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [selectedBranch, setSelectedBranch] = useState<string>('ALL');
+  // D204: the branch picker only exists while every branch is shown; going back to the home branch drops a pick for another one
+  // (state adjusted while rendering, the pattern React documents for "reset state when a prop changes")
+  const [wasAllBranches, setWasAllBranches] = useState(allBranches);
+  if (wasAllBranches !== allBranches) {
+    setWasAllBranches(allBranches);
+    if (!allBranches) setSelectedBranch('ALL');
+  }
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState<PageSize>(15);
   const [currentPage, setCurrentPage] = useState(1);
@@ -1276,6 +1283,8 @@ export function SessionLogsWorkspace({
       {/* Export Modal */}
       {canExport && (
         <ExportModal
+          // remounts on every open so the branch picks, dates and columns start from what the page shows now (D204: the scope can change)
+          key={isExportModalOpen ? 'open' : 'closed'}
           isOpen={isExportModalOpen}
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}

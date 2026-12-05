@@ -1589,7 +1589,8 @@ Owner (WorkTrack SES-7 follow-up, 2026-11-10): the ERP users in SES are incomple
    like the shop-floor positions. On 2026-11-10 that was 14 of the 15 people the import had skipped. ADMIN / MANAGER / CASHIER are still never given by the import.
    *(Corrected 2026-12-05, D204: the original text said "ADMIN narrows anybody afterwards". The code never allowed that for an ERP account: STAFF/STOCK/CASHIER
    follow the ERP only, the web form locks them and the server answers 409 (D54, `accounts.service.ts`); an ADMIN can add MANAGER but not ADMIN to an ERP account
-   (D87 item 4); and the next ERP run would give a removed STAFF/STOCK back anyway. To narrow someone, change them in the ERP.)*
+   (D87 item 4); and the next ERP run would give a removed STAFF/STOCK back anyway. Today no position maps to fewer than STAFF + STOCK, so narrowing one person needs a change
+   to the ERP-to-SES role mapping (`POSITION_ROLE_RULES` / `DEFAULT_ERP_ROLES`, a code change and a business decision), not a change in the ERP.)*
 2. **Registration page per branch from the ERP.** The ERP `branch` table keeps it in `Branch_regist` (`http://www.uficon.com/register/index.php?branch_id=<id>`,
    which answers 301 → https; `Branch_URL` is FileMaker's own WebDirect `scan_qr` page, not used). The import reads it and **fills an empty
    `Branch.registrationUrl`; an address an ADMIN typed (F10) is never overwritten.** Only a clean http(s) address that fits the column is taken, as written.
@@ -2646,4 +2647,5 @@ filters them by branch). Owner chose the web-only fix (2026-12-05).
    and the header badges all read the same `allBranches` value from `App.tsx` instead of testing `ADMIN` themselves. Switching changes the lists at once; the next refresh
    fetches the other scope.
 4. **Not changed.** API, database, ERP sync and every role. `GET /sessions` still lets any ADMIN ask for any branch; this is a view default, not a permission change.
-5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code.
+5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code. Whether ADMIN should be able to
+   (for example a per-account "no SES access" that the ERP run respects) is a separate business decision; it is not part of this change.

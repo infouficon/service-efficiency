@@ -43,6 +43,8 @@ import { advanceStepApi } from '../../services/sessionApi';
 interface SessionLogsWorkspaceProps {
   user: MockUser;
   sessions: MockSession[];
+  /** D204: the history covers every branch (ADMIN) instead of the person's own branch. */
+  allBranches: boolean;
   /** D105: ADMIN closes a sale U•POS did not report. */
   onUpdateSession?: (updated: MockSession) => void;
 }
@@ -519,7 +521,7 @@ function ExportModal({
   isOpen,
   onClose,
   sessions,
-  isAdmin,
+  allBranches,
   branchOptions,
   initialStartDate,
   initialEndDate,
@@ -528,7 +530,7 @@ function ExportModal({
   isOpen: boolean;
   onClose: () => void;
   sessions: MockSession[];
-  isAdmin: boolean;
+  allBranches: boolean;
   branchOptions: { code: string; name: string }[];
   initialStartDate: string;
   initialEndDate: string;
@@ -564,7 +566,7 @@ function ExportModal({
   const handleClearAllBranches = () => setSelectedBranches([]);
 
   const handleExport = () => {
-    if (isAdmin && selectedBranches.length === 0) {
+    if (allBranches && selectedBranches.length === 0) {
       alert('กรุณาเลือกอย่างน้อย 1 สาขาที่ต้องการ Export');
       return;
     }
@@ -577,7 +579,7 @@ function ExportModal({
     // Filter sessions
     const filtered = sessions.filter((s) => {
       // Multi-branch filter
-      if (isAdmin) {
+      if (allBranches) {
         if (!selectedBranches.includes(s.branchCode) && !selectedBranches.includes(s.branchName)) {
           return false;
         }
@@ -694,7 +696,7 @@ function ExportModal({
         </div>
 
         {/* Branch Selection Section */}
-        {isAdmin ? (
+        {allBranches ? (
           <div className="export-category-block" style={{ background: '#fff', border: '1px solid #d0ded8' }}>
             <div className="export-category-header">
               <span>
@@ -855,6 +857,7 @@ function getRefFromHash(): string | null {
 export function SessionLogsWorkspace({
   user,
   sessions,
+  allBranches,
   onUpdateSession,
 }: SessionLogsWorkspaceProps) {
   const [closing, setClosing] = useState(false);
@@ -906,17 +909,17 @@ export function SessionLogsWorkspace({
   const isManager = user.roles.includes('MANAGER');
   const canExport = isAdmin || isManager;
 
-  // Branch scoping: Only ADMIN sees across all branches. Others are strictly scoped to user's branch.
+  // Branch scoping (D204): every branch only when `allBranches` (ADMIN, see utils/branchScope.ts); otherwise the user's branch.
   const branchScopedSessions = useMemo(() => {
     return sessions.filter((s) => {
-      if (isAdmin) return true;
+      if (allBranches) return true;
       return (
         s.branchCode === (user.branchCode ?? '') ||
         (user.branchCode && s.branchCode === user.branchCode) ||
         (user.branch && s.branchName === user.branch)
       );
     });
-  }, [sessions, isAdmin, user.branchCode, user.branch]);
+  }, [sessions, allBranches, user.branchCode, user.branch]);
 
   // Extract unique branch codes & names for Admin filter
   const branchOptions = useMemo(() => {
@@ -933,7 +936,7 @@ export function SessionLogsWorkspace({
   const baseFilteredSessions = useMemo(() => {
     return branchScopedSessions.filter((s) => {
       // Branch filter (Admin only)
-      if (isAdmin && selectedBranch !== 'ALL') {
+      if (allBranches && selectedBranch !== 'ALL') {
         const matchBranch =
           s.branchCode === selectedBranch || s.branchName === selectedBranch;
         if (!matchBranch) return false;
@@ -985,7 +988,7 @@ export function SessionLogsWorkspace({
     });
   }, [
     branchScopedSessions,
-    isAdmin,
+    allBranches,
     selectedBranch,
     startDate,
     endDate,
@@ -1276,7 +1279,7 @@ export function SessionLogsWorkspace({
           isOpen={isExportModalOpen}
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}
-          isAdmin={isAdmin}
+          allBranches={allBranches}
           branchOptions={branchOptions}
           initialStartDate={startDate}
           initialEndDate={endDate}
@@ -1293,7 +1296,7 @@ export function SessionLogsWorkspace({
               ประวัติการทำรายการ
             </h2>
             <p className="muted" style={{ margin: 0 }}>
-              ตรวจสอบประวัติการบริการ · {isAdmin ? 'ทุกสาขา' : `สาขา ${user.branch}`}
+              ตรวจสอบประวัติการบริการ · {allBranches ? 'ทุกสาขา' : `สาขา ${user.branch}`}
             </p>
           </div>
         </div>
@@ -1394,7 +1397,7 @@ export function SessionLogsWorkspace({
           </div>
 
           {/* Admin Branch Selector */}
-          {isAdmin && branchOptions.length > 0 && (
+          {allBranches && branchOptions.length > 0 && (
             <div className="logs-select-wrap" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <select
                 value={selectedBranch}
@@ -1487,7 +1490,7 @@ export function SessionLogsWorkspace({
               <th>รายการล่าสุด</th>
               <th style={{ width: '170px' }}>สถานะ</th>
               <th style={{ width: '110px' }}>ผู้ดูแล</th>
-              {isAdmin && <th style={{ width: '100px' }}>สาขา</th>}
+              {allBranches && <th style={{ width: '100px' }}>สาขา</th>}
               <th style={{ width: '130px' }}>เวลา</th>
               <th style={{ width: '110px', textAlign: 'center' }}>จัดการ</th>
             </tr>
@@ -1496,7 +1499,7 @@ export function SessionLogsWorkspace({
             {paginatedSessions.length === 0 ? (
               <tr>
                 <td
-                  colSpan={isAdmin ? 8 : 7}
+                  colSpan={allBranches ? 8 : 7}
                   style={{ textAlign: 'center', padding: '40px 20px' }}
                 >
                   <div className="empty-state" style={{ border: 'none', background: 'transparent' }}>
@@ -1554,7 +1557,7 @@ export function SessionLogsWorkspace({
                       <UserIcon size={13} /> {s.staffId}
                     </span>
                   </td>
-                  {isAdmin && (
+                  {allBranches && (
                     <td>
                       <span
                         style={{
@@ -1646,7 +1649,7 @@ export function SessionLogsWorkspace({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <UserIcon size={12} /> {s.staffId}
                   </span>
-                  {isAdmin && (
+                  {allBranches && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#006663', fontWeight: 600 }}>
                       <Building2 size={12} /> {s.branchCode}
                     </span>

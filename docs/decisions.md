@@ -1586,8 +1586,10 @@ Owner (WorkTrack SES-7 follow-up, 2026-11-10): the ERP users in SES are incomple
 
 1. **Positions no longer filter people (reverses D106 item 1's "other positions get no account").** A person in an imported branch whose `position`
    matches none of the rules (technician, housekeeper, trainer, no position at all) is now imported as **STAFF + STOCK** (`DEFAULT_ERP_ROLES`),
-   like the shop-floor positions. On 2026-11-10 that was 14 of the 15 people the import had skipped. ADMIN narrows anybody afterwards (an ADMIN's
-   change to roles on an ERP account still follows the existing D54 rules). ADMIN / MANAGER / CASHIER are still never given by the import.
+   like the shop-floor positions. On 2026-11-10 that was 14 of the 15 people the import had skipped. ADMIN / MANAGER / CASHIER are still never given by the import.
+   *(Corrected 2026-12-05, D204: the original text said "ADMIN narrows anybody afterwards". The code never allowed that for an ERP account: STAFF/STOCK/CASHIER
+   follow the ERP only, the web form locks them and the server answers 409 (D54, `accounts.service.ts`); an ADMIN can add MANAGER but not ADMIN to an ERP account
+   (D87 item 4); and the next ERP run would give a removed STAFF/STOCK back anyway. To narrow someone, change them in the ERP.)*
 2. **Registration page per branch from the ERP.** The ERP `branch` table keeps it in `Branch_regist` (`http://www.uficon.com/register/index.php?branch_id=<id>`,
    which answers 301 → https; `Branch_URL` is FileMaker's own WebDirect `scan_qr` page, not used). The import reads it and **fills an empty
    `Branch.registrationUrl`; an address an ADMIN typed (F10) is never overwritten.** Only a clean http(s) address that fits the column is taken, as written.
@@ -2627,3 +2629,21 @@ Extended the quiet `.price-note` display from `SkuPicker` to `AccessoryCategoryP
 4. **Direct SKU Cards:** Fallback and candidate SKU lists display the exact formatted price `formatBaht(sku.price)` next to the SKU code.
 5. **D58 & D199 Consistency:** Prices remain display-only in the picker; receipts, orders, and ERP outbound continue to carry no price data. Missing or zero prices show nothing.
 6. **Model List Layout:** Model options in `SkuPicker` use horizontal flex row (`justify-content: space-between; align-items: center;`) with model name on the left and 'เริ่ม ฿x' right-aligned on the card.
+
+## D204 — An ADMIN with a home branch opens on that branch and switches to "ทุกสาขา" (2026-12-05)
+
+SES PVT test team (LINE, 2026-12-04 13:42): "กดจากสาขาไหน รายการก็ขึ้นทุกสาขา" — the header said iStudio @ Terminal 21 Asok but the list held The Mall's sessions. Read-only
+check on production on 2026-12-05: at 13:41 on 4 Dec the shop-floor list held 5 sessions with every branch (ISTA 4 + ISTM 1) and 4 with ISTA only; the screenshot showed 5.
+The account was an ADMIN that also has a home branch (hand-made, ADMIN + MANAGER + STAFF + STOCK). `GET /sessions` gives an ADMIN every branch when the request names none
+(`sessions.service.ts`, unchanged) and the web never named one for ADMIN, while the header showed only the home branch name. STAFF and MANAGER were never affected (the server
+filters them by branch). Owner chose the web-only fix (2026-12-05).
+
+1. **Scope rule (web only, `utils/branchScope.ts`).** ADMIN **with** a home branch opens on that branch: the lists and the 4-second refresh ask the API for that branch
+   (`?branchId=`). A switch in the header, "ดูทุกสาขา", widens them to every branch. ADMIN **without** a home branch (`0001`) sees every branch as before, with no switch.
+   Everybody else sees only their own branch, as before. The switch is not remembered: a reload opens on the home branch again.
+2. **The header says which one.** While every branch is shown the branch tag reads "ทุกสาขา" instead of the home branch name.
+3. **One answer for every list.** The shop-floor list, the stock queue, the stock-cancel notices, the history page (its branch column, branch picker, title and export)
+   and the header badges all read the same `allBranches` value from `App.tsx` instead of testing `ADMIN` themselves. Switching changes the lists at once; the next refresh
+   fetches the other scope.
+4. **Not changed.** API, database, ERP sync and every role. `GET /sessions` still lets any ADMIN ask for any branch; this is a view default, not a permission change.
+5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code.

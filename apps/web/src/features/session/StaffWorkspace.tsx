@@ -33,6 +33,7 @@ import { ReturnToStockForm } from './ReturnToStockForm';
 import { WalkInForm } from './WalkInForm';
 import { ChangeItemModal } from './ChangeItemModal';
 import { ReceiptPrint, ReceiptSheet, nowText } from './Receipt';
+import { inBranchScope } from '../../utils/branchScope';
 import {
   advance,
   confirmSelection,
@@ -69,6 +70,8 @@ const canRebuy = (s: MockSession) =>
 interface StaffWorkspaceProps {
   user: MockUser;
   sessions: MockSession[];
+  /** D204: the lists cover every branch (ADMIN) instead of the person's own branch. */
+  allBranches: boolean;
   onAddSession: (session: MockSession) => void;
   onUpdateSession: (session: MockSession) => void;
 }
@@ -111,6 +114,7 @@ function isTodaySession(s: MockSession): boolean {
 export function StaffWorkspace({
   user,
   sessions,
+  allBranches,
   onAddSession,
   onUpdateSession,
 }: StaffWorkspaceProps) {
@@ -124,11 +128,9 @@ export function StaffWorkspace({
   const [changingItemSession, setChangingItemSession] = useState<MockSession | null>(null);
 
   // Filter staff's branch sessions for today
-  const branchSessions = sessions.filter((s) => {
-    const matchesBranch =
-      user.roles.includes('ADMIN') || s.branchCode === (user.branchCode ?? '');
-    return matchesBranch && isTodaySession(s);
-  });
+  const branchSessions = sessions.filter(
+    (s) => inBranchScope(s, allBranches, user.branchCode) && isTodaySession(s),
+  );
 
   const activeSession =
     branchSessions.find((s) => s.reference === activeSessionRef) || null;
@@ -424,7 +426,7 @@ export function StaffWorkspace({
           <div>
             <h2 style={{ margin: 0 }}>พื้นที่บริการหน้าร้าน</h2>
             <p className="muted" style={{ margin: 0 }}>
-              สาขา {user.branch}
+              {allBranches ? 'ทุกสาขา' : `สาขา ${user.branch}`}
             </p>
           </div>
         </div>

@@ -45,6 +45,12 @@ import {
   needsStockAck,
 } from '../features/session/workflow';
 import { playAlertBeep } from '../utils/beep';
+import {
+  canSwitchBranchScope,
+  inBranchScope,
+  seesAllBranches,
+  sessionListBranch,
+} from '../utils/branchScope';
 
 function parseHashView(hash: string): AppView | null {
   const clean = hash.replace(/^#\/?/, '');
@@ -106,6 +112,9 @@ export function App({
   );
   const [adminSubView, setAdminSubView] = useState<AdminSubView>('users');
   const [sessions, setSessions] = useState<MockSession[]>([]);
+  // D204: ADMIN with a home branch opens on that branch and can switch to every branch (see utils/branchScope.ts)
+  const [viewAllBranches, setViewAllBranches] = useState(false);
+  const allBranches = seesAllBranches(user, viewAllBranches);
   const [view, setView] = useState<AppView>(() => getInitialView(user));
   const [notice, setNotice] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -154,10 +163,7 @@ export function App({
     let mounted = true;
     const loadSessions = async () => {
       try {
-        const branchFilter = user.roles.includes('ADMIN')
-          ? undefined
-          : user.branchCode;
-        const data = await fetchSessionsApi(branchFilter);
+        const data = await fetchSessionsApi(sessionListBranch(user, allBranches));
         if (mounted) {
           setSessions((prev) => {
             return data.map((serverS) => {
@@ -197,7 +203,7 @@ export function App({
       mounted = false;
       clearInterval(timer);
     };
-  }, [user.branchCode, user.roles]);
+  }, [user.branchCode, user.roles, allBranches]);
 
   // Permission checks
   const canAccessStaff = user.roles.includes('STAFF');
@@ -209,10 +215,9 @@ export function App({
 
   // Queue counts for badges
   const currentBranchCode = user.branchCode ?? '';
-  const branchSessions = sessions.filter((s) => {
-    if (user.roles.includes('ADMIN')) return true;
-    return s.branchCode === currentBranchCode;
-  });
+  const branchSessions = sessions.filter((s) =>
+    inBranchScope(s, allBranches, currentBranchCode),
+  );
 
   const stockPendingCount = branchSessions.filter(
     (s) =>
@@ -630,8 +635,18 @@ export function App({
             )}
             <span className="branch-tag">
               <Building2 size={15} />
-              <span>{user.branch}</span>
+              <span>{allBranches ? 'ทุกสาขา' : user.branch}</span>
             </span>
+            {canSwitchBranchScope(user) && (
+              <label className="branch-scope-switch">
+                <input
+                  type="checkbox"
+                  checked={viewAllBranches}
+                  onChange={(e) => setViewAllBranches(e.target.checked)}
+                />
+                <span>ดูทุกสาขา</span>
+              </label>
+            )}
           </div>
 
           <div className="user">
@@ -809,6 +824,7 @@ export function App({
             <StaffWorkspace
               user={user}
               sessions={sessions}
+              allBranches={allBranches}
               onAddSession={handleAddSession}
               onUpdateSession={handleUpdateSession}
             />
@@ -818,6 +834,7 @@ export function App({
             <StockWorkspace
               user={user}
               sessions={sessions}
+              allBranches={allBranches}
               onUpdateSession={handleUpdateSession}
             />
           )}
@@ -831,7 +848,12 @@ export function App({
           )}
 
           {view === 'logs' && (
-            <SessionLogsWorkspace user={user} sessions={sessions} onUpdateSession={handleUpdateSession} />
+            <SessionLogsWorkspace
+              user={user}
+              sessions={sessions}
+              allBranches={allBranches}
+              onUpdateSession={handleUpdateSession}
+            />
           )}
 
           {view === 'admin' && canAccessAdmin && (

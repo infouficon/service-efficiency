@@ -539,12 +539,18 @@ function ExportModal({
   const [selectedColumns, setSelectedColumns] = useState<string[]>(ALL_COLUMN_KEYS);
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(() => {
-    if (initialBranch && initialBranch !== 'ALL') {
-      return [initialBranch];
-    }
-    return branchOptions.map((b) => b.code);
-  });
+  const initialBranches = () =>
+    initialBranch && initialBranch !== 'ALL'
+      ? [initialBranch]
+      : branchOptions.map((b) => b.code);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>(initialBranches);
+  // D204: the scope (home branch / every branch) can change between two exports, so each open starts the branch picks from what
+  // the page shows now; the chosen columns are kept (state adjusted while rendering, the pattern React documents for this)
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setSelectedBranches(initialBranches());
+  }
 
   const toggleColumn = (key: string) => {
     setSelectedColumns((prev) =>
@@ -1283,8 +1289,6 @@ export function SessionLogsWorkspace({
       {/* Export Modal */}
       {canExport && (
         <ExportModal
-          // remounts on every open so the branch picks, dates and columns start from what the page shows now (D204: the scope can change)
-          key={isExportModalOpen ? 'open' : 'closed'}
           isOpen={isExportModalOpen}
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}

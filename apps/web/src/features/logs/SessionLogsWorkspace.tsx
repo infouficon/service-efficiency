@@ -37,6 +37,7 @@ import {
   visitDuration,
 } from '../session/workflow';
 import { formatDisplayPhone } from '../../utils/phone';
+import { canSwitchBranchScope } from '../../utils/branchScope';
 import type { MockSession, MockUser, Timestamp } from '../../types/session';
 import { advanceStepApi } from '../../services/sessionApi';
 
@@ -1272,7 +1273,9 @@ export function SessionLogsWorkspace({
         ) : (
           <Panel title="ไม่พบรายการ Session" eyebrow="ไม่พบข้อมูล">
             <p className="muted">
-              ไม่พบข้อมูล Session ที่เลือก หรือรายการนี้ถูกลบแล้ว
+              {canSwitchBranchScope(user) && !allBranches
+                ? `ไม่พบ Session นี้ในสาขา ${user.branch} (ถ้าเป็นของสาขาอื่น ติ๊ก "ดูทุกสาขา" ที่หัวจอ) หรือรายการนี้ถูกลบแล้ว`
+                : 'ไม่พบข้อมูล Session ที่เลือก หรือรายการนี้ถูกลบแล้ว'}
             </p>
           </Panel>
         )}

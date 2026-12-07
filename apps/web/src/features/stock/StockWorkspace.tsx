@@ -426,7 +426,7 @@ export function StockWorkspace({
       ) : (
         <div
           className="stock-layout"
-          data-mobile-detail={mobileShowDetail ? 'true' : 'false'}
+          data-mobile-detail={mobileShowDetail && selectedSession ? 'true' : 'false'}
         >
           <div className="stock-queue-column">
             <div className="queue-filter-tabs">

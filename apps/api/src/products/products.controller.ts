@@ -58,7 +58,10 @@ export class ProductsController {
     const isManager = user.roles.includes('MANAGER');
 
     if (adminQuery === 'true' && (isAdmin || isManager)) {
-      const targetBranch = isAdmin ? branchIdQuery : (user.branchId ?? undefined);
+      if (!isAdmin && !user.branchId) {
+        throw new ForbiddenException('User has no assigned branch');
+      }
+      const targetBranch = isAdmin ? branchIdQuery : user.branchId!;
       return this.products.findAllAdmin(targetBranch);
     }
 
@@ -89,7 +92,11 @@ export class ProductsController {
       throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึงข้อมูลสต็อกสินค้า');
     }
 
-    const targetBranch = isAdmin ? branchIdQuery : (user.branchId ?? undefined);
+    if (!isAdmin && !user.branchId) {
+      throw new ForbiddenException('User has no assigned branch');
+    }
+
+    const targetBranch = isAdmin ? branchIdQuery : user.branchId!;
     return this.products.getBranchInventory(targetBranch);
   }
 

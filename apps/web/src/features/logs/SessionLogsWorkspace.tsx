@@ -520,6 +520,8 @@ function ExportModal({
   onClose,
   sessions,
   isAdmin,
+  userBranchCode,
+  userBranchName,
   branchOptions,
   initialStartDate,
   initialEndDate,
@@ -529,6 +531,8 @@ function ExportModal({
   onClose: () => void;
   sessions: MockSession[];
   isAdmin: boolean;
+  userBranchCode?: string;
+  userBranchName?: string;
   branchOptions: { code: string; name: string }[];
   initialStartDate: string;
   initialEndDate: string;
@@ -748,8 +752,8 @@ function ExportModal({
             <label className="export-column-item" style={{ cursor: 'default' }}>
               <input type="checkbox" checked disabled />
               <span>
-                <strong>{sessions[0]?.branchCode || 'สาขาตนเอง'}</strong>{' '}
-                {sessions[0]?.branchName ? `(${sessions[0].branchName})` : ''}{' '}
+                <strong>{userBranchCode || 'สาขาตนเอง'}</strong>{' '}
+                {userBranchName && userBranchName !== 'ไม่ระบุสาขา' ? `(${userBranchName})` : ''}{' '}
                 <span className="fine" style={{ color: '#006663', fontWeight: 600 }}>
                   — สาขาของคุณ
                 </span>
@@ -908,15 +912,10 @@ export function SessionLogsWorkspace({
 
   // Branch scoping: Only ADMIN sees across all branches. Others are strictly scoped to user's branch.
   const branchScopedSessions = useMemo(() => {
-    return sessions.filter((s) => {
-      if (isAdmin) return true;
-      return (
-        s.branchCode === (user.branchCode ?? '') ||
-        (user.branchCode && s.branchCode === user.branchCode) ||
-        (user.branch && s.branchName === user.branch)
-      );
-    });
-  }, [sessions, isAdmin, user.branchCode, user.branch]);
+    if (isAdmin) return sessions;
+    if (!user.branchCode) return [];
+    return sessions.filter((s) => s.branchCode === user.branchCode);
+  }, [sessions, isAdmin, user.branchCode]);
 
   // Extract unique branch codes & names for Admin filter
   const branchOptions = useMemo(() => {
@@ -1277,6 +1276,8 @@ export function SessionLogsWorkspace({
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}
           isAdmin={isAdmin}
+          userBranchCode={user.branchCode}
+          userBranchName={user.branch}
           branchOptions={branchOptions}
           initialStartDate={startDate}
           initialEndDate={endDate}

@@ -111,7 +111,9 @@ export function StockWorkspace({
 
   // Filter sessions by branch and today only (D47)
   const branchSessions = sessions.filter((s) => {
-    const isTargetBranch = user.roles.includes('ADMIN') || s.branchCode === (user.branchCode ?? '');
+    const isTargetBranch =
+      user.roles.includes('ADMIN') ||
+      (Boolean(user.branchCode) && s.branchCode === user.branchCode);
     const isTodaySession = isToday(s.timestamps.customer_walk_in_at);
     return isTargetBranch && isTodaySession;
   });
@@ -148,7 +150,8 @@ export function StockWorkspace({
   const cancelledAlertSessions = sessions.filter(
     (s) =>
       needsStockAck(s) &&
-      (user.roles.includes('ADMIN') || s.branchCode === (user.branchCode ?? '')),
+      (user.roles.includes('ADMIN') ||
+        (Boolean(user.branchCode) && s.branchCode === user.branchCode)),
   );
 
   // on a phone the queue and the order take turns: an opened order starts at the top (its "back" button and banners)

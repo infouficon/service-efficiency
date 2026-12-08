@@ -163,10 +163,13 @@ export function App({
   useEffect(() => {
     let mounted = true;
     const loadSessions = async () => {
+      const isAdmin = user.roles.includes('ADMIN');
+      if (!isAdmin && !user.branchCode) {
+        if (mounted) setSessions([]);
+        return;
+      }
       try {
-        const branchFilter = user.roles.includes('ADMIN')
-          ? undefined
-          : user.branchCode;
+        const branchFilter = isAdmin ? undefined : user.branchCode;
         const data = await fetchSessionsApi(branchFilter);
         if (mounted) {
           setSessions((prev) => {
@@ -231,7 +234,7 @@ export function App({
   const currentBranchCode = user.branchCode ?? '';
   const branchSessions = sessions.filter((s) => {
     if (user.roles.includes('ADMIN')) return true;
-    return s.branchCode === currentBranchCode;
+    return Boolean(currentBranchCode) && s.branchCode === currentBranchCode;
   });
 
   const stockPendingCount = branchSessions.filter(

@@ -544,17 +544,20 @@ function ExportModal({
   const [selectedColumns, setSelectedColumns] = useState<string[]>(ALL_COLUMN_KEYS);
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
-  const initialBranches = () =>
+  // D204: the branch picks follow what the page shows (its branch filter, or every branch loaded) until the user changes them.
+  // The scope can change between two exports and the all-branches list can arrive after the modal is opened, so a pick the user
+  // has not touched is derived live; each open forgets the last export's picks. The chosen columns are kept.
+  const defaultBranches =
     initialBranch && initialBranch !== 'ALL'
       ? [initialBranch]
       : branchOptions.map((b) => b.code);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(initialBranches);
-  // D204: the scope (home branch / every branch) can change between two exports, so each open starts the branch picks from what
-  // the page shows now; the chosen columns are kept (state adjusted while rendering, the pattern React documents for this)
+  const [customBranches, setCustomBranches] = useState<string[] | null>(null);
+  const selectedBranches = customBranches ?? defaultBranches;
+  // (state adjusted while rendering, the pattern React documents for "reset state when a prop changes")
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (wasOpen !== isOpen) {
     setWasOpen(isOpen);
-    if (isOpen) setSelectedBranches(initialBranches());
+    if (isOpen) setCustomBranches(null);
   }
 
   const toggleColumn = (key: string) => {
@@ -567,14 +570,16 @@ function ExportModal({
   const handleClearAllColumns = () => setSelectedColumns([]);
 
   const toggleBranch = (code: string) => {
-    setSelectedBranches((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
+    setCustomBranches(
+      selectedBranches.includes(code)
+        ? selectedBranches.filter((c) => c !== code)
+        : [...selectedBranches, code],
     );
   };
 
   const handleSelectAllBranches = () =>
-    setSelectedBranches(branchOptions.map((b) => b.code));
-  const handleClearAllBranches = () => setSelectedBranches([]);
+    setCustomBranches(branchOptions.map((b) => b.code));
+  const handleClearAllBranches = () => setCustomBranches([]);
 
   const handleExport = () => {
     if (allBranches && selectedBranches.length === 0) {

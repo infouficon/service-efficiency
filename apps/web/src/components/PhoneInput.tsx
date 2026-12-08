@@ -40,9 +40,12 @@ export function PhoneInput({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
+  const lastEmittedRef = useRef<string | null>(null);
 
-  // Sync internal state with external value prop
+  // Sync internal state with external value prop (skip when triggered by our own onChange)
   useEffect(() => {
+    if (value === lastEmittedRef.current) return;
+    lastEmittedRef.current = value;
     const parts = splitPhoneForInput(value);
     setSelectedCountry(parts.country);
     setNationalNumber(parts.nationalNumber);
@@ -96,6 +99,7 @@ export function PhoneInput({
 
     const valid = isValidNationalNumber(cleaned, country.code);
     const e164 = toE164(cleaned, country.code) || cleaned;
+    lastEmittedRef.current = e164;
     onChange(e164, valid);
 
     phoneInputRef.current?.focus();
@@ -107,6 +111,7 @@ export function PhoneInput({
 
     const valid = isValidNationalNumber(cleaned, selectedCountry);
     const e164 = toE164(cleaned, selectedCountry) || cleaned;
+    lastEmittedRef.current = e164;
     onChange(e164, valid);
   };
 

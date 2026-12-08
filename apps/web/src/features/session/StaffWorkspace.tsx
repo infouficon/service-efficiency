@@ -126,7 +126,8 @@ export function StaffWorkspace({
   // Filter staff's branch sessions for today
   const branchSessions = sessions.filter((s) => {
     const matchesBranch =
-      user.roles.includes('ADMIN') || s.branchCode === (user.branchCode ?? '');
+      user.roles.includes('ADMIN') ||
+      (Boolean(user.branchCode) && s.branchCode === user.branchCode);
     return matchesBranch && isTodaySession(s);
   });
 
@@ -924,6 +925,7 @@ export function StaffWorkspace({
                                 </label>
                                 <div style={{ maxWidth: '360px', marginTop: '6px' }}>
                                   <PhoneInput
+                                    key={activeSession.reference}
                                     value={currentPhone}
                                     onChange={(newPhone, valid) => handleUpdatePhone(newPhone, valid)}
                                   />

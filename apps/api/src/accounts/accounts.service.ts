@@ -55,15 +55,16 @@ const queueOf = (
     : undefined;
 export function publicAccount(account: Account) {
   const fullName = [account.firstName, account.lastName].filter(Boolean).join(' ');
+  const roles = sesRoles(account);
   return {
     staffId: account.staffId,
     firstName: account.firstName || '',
     lastName: account.lastName || '',
     name: fullName || account.staffId,
-    roles: sesRoles(account),
+    roles,
     branchId: account.branchId,
     branchCode: account.branch?.code ?? null,
-    branch: account.branch?.name ?? 'Global',
+    branch: account.branch?.name ?? (roles.includes('ADMIN') ? 'Global' : 'ไม่ระบุสาขา'),
     active: account.active,
     mustChangePassword: account.mustChangePassword,
     erpManaged: account.erpStaffId !== null,

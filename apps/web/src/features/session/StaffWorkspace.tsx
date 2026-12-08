@@ -926,6 +926,7 @@ export function StaffWorkspace({
                                 </label>
                                 <div style={{ maxWidth: '360px', marginTop: '6px' }}>
                                   <PhoneInput
+                                    key={activeSession.reference}
                                     value={currentPhone}
                                     onChange={(newPhone, valid) => handleUpdatePhone(newPhone, valid)}
                                   />

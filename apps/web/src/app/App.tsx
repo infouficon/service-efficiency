@@ -162,6 +162,11 @@ export function App({
   useEffect(() => {
     let mounted = true;
     const loadSessions = async () => {
+      const isAdmin = user.roles.includes('ADMIN');
+      if (!isAdmin && !user.branchCode) {
+        if (mounted) setSessions([]);
+        return;
+      }
       try {
         const data = await fetchSessionsApi(sessionListBranch(user, allBranches));
         if (mounted) {

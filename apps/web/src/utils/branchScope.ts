@@ -36,5 +36,5 @@ export function inBranchScope(
   allBranches: boolean,
   branchCode: string | null | undefined,
 ): boolean {
-  return allBranches || session.branchCode === (branchCode ?? '');
+  return allBranches || (Boolean(branchCode) && session.branchCode === branchCode);
 }

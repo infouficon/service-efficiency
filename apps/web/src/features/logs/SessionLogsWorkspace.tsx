@@ -523,6 +523,8 @@ function ExportModal({
   onClose,
   sessions,
   allBranches,
+  userBranchCode,
+  userBranchName,
   branchOptions,
   initialStartDate,
   initialEndDate,
@@ -532,6 +534,8 @@ function ExportModal({
   onClose: () => void;
   sessions: MockSession[];
   allBranches: boolean;
+  userBranchCode?: string;
+  userBranchName?: string;
   branchOptions: { code: string; name: string }[];
   initialStartDate: string;
   initialEndDate: string;
@@ -757,8 +761,8 @@ function ExportModal({
             <label className="export-column-item" style={{ cursor: 'default' }}>
               <input type="checkbox" checked disabled />
               <span>
-                <strong>{sessions[0]?.branchCode || 'สาขาตนเอง'}</strong>{' '}
-                {sessions[0]?.branchName ? `(${sessions[0].branchName})` : ''}{' '}
+                <strong>{userBranchCode || 'สาขาตนเอง'}</strong>{' '}
+                {userBranchName && userBranchName !== 'ไม่ระบุสาขา' ? `(${userBranchName})` : ''}{' '}
                 <span className="fine" style={{ color: '#006663', fontWeight: 600 }}>
                   — สาขาของคุณ
                 </span>
@@ -925,15 +929,10 @@ export function SessionLogsWorkspace({
 
   // Branch scoping (D204): every branch only when `allBranches` (ADMIN, see utils/branchScope.ts); otherwise the user's branch.
   const branchScopedSessions = useMemo(() => {
-    return sessions.filter((s) => {
-      if (allBranches) return true;
-      return (
-        s.branchCode === (user.branchCode ?? '') ||
-        (user.branchCode && s.branchCode === user.branchCode) ||
-        (user.branch && s.branchName === user.branch)
-      );
-    });
-  }, [sessions, allBranches, user.branchCode, user.branch]);
+    if (allBranches) return sessions;
+    if (!user.branchCode) return [];
+    return sessions.filter((s) => s.branchCode === user.branchCode);
+  }, [sessions, allBranches, user.branchCode]);
 
   // Extract unique branch codes & names for Admin filter
   const branchOptions = useMemo(() => {
@@ -1296,6 +1295,8 @@ export function SessionLogsWorkspace({
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}
           allBranches={allBranches}
+          userBranchCode={user.branchCode}
+          userBranchName={user.branch}
           branchOptions={branchOptions}
           initialStartDate={startDate}
           initialEndDate={endDate}

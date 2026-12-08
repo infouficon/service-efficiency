@@ -37,12 +37,15 @@ import {
   visitDuration,
 } from '../session/workflow';
 import { formatDisplayPhone } from '../../utils/phone';
+import { canSwitchBranchScope } from '../../utils/branchScope';
 import type { MockSession, MockUser, Timestamp } from '../../types/session';
 import { advanceStepApi } from '../../services/sessionApi';
 
 interface SessionLogsWorkspaceProps {
   user: MockUser;
   sessions: MockSession[];
+  /** D204: the history covers every branch (ADMIN) instead of the person's own branch. */
+  allBranches: boolean;
   /** D105: ADMIN closes a sale U•POS did not report. */
   onUpdateSession?: (updated: MockSession) => void;
 }
@@ -519,7 +522,7 @@ function ExportModal({
   isOpen,
   onClose,
   sessions,
-  isAdmin,
+  allBranches,
   userBranchCode,
   userBranchName,
   branchOptions,
@@ -530,7 +533,7 @@ function ExportModal({
   isOpen: boolean;
   onClose: () => void;
   sessions: MockSession[];
-  isAdmin: boolean;
+  allBranches: boolean;
   userBranchCode?: string;
   userBranchName?: string;
   branchOptions: { code: string; name: string }[];
@@ -541,12 +544,21 @@ function ExportModal({
   const [selectedColumns, setSelectedColumns] = useState<string[]>(ALL_COLUMN_KEYS);
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(() => {
-    if (initialBranch && initialBranch !== 'ALL') {
-      return [initialBranch];
-    }
-    return branchOptions.map((b) => b.code);
-  });
+  // D204: the branch picks follow what the page shows (its branch filter, or every branch loaded) until the user changes them.
+  // The scope can change between two exports and the all-branches list can arrive after the modal is opened, so a pick the user
+  // has not touched is derived live; each open forgets the last export's picks. The chosen columns are kept.
+  const defaultBranches =
+    initialBranch && initialBranch !== 'ALL'
+      ? [initialBranch]
+      : branchOptions.map((b) => b.code);
+  const [customBranches, setCustomBranches] = useState<string[] | null>(null);
+  const selectedBranches = customBranches ?? defaultBranches;
+  // (state adjusted while rendering, the pattern React documents for "reset state when a prop changes")
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setCustomBranches(null);
+  }
 
   const toggleColumn = (key: string) => {
     setSelectedColumns((prev) =>
@@ -558,17 +570,19 @@ function ExportModal({
   const handleClearAllColumns = () => setSelectedColumns([]);
 
   const toggleBranch = (code: string) => {
-    setSelectedBranches((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
+    setCustomBranches(
+      selectedBranches.includes(code)
+        ? selectedBranches.filter((c) => c !== code)
+        : [...selectedBranches, code],
     );
   };
 
   const handleSelectAllBranches = () =>
-    setSelectedBranches(branchOptions.map((b) => b.code));
-  const handleClearAllBranches = () => setSelectedBranches([]);
+    setCustomBranches(branchOptions.map((b) => b.code));
+  const handleClearAllBranches = () => setCustomBranches([]);
 
   const handleExport = () => {
-    if (isAdmin && selectedBranches.length === 0) {
+    if (allBranches && selectedBranches.length === 0) {
       alert('กรุณาเลือกอย่างน้อย 1 สาขาที่ต้องการ Export');
       return;
     }
@@ -581,7 +595,7 @@ function ExportModal({
     // Filter sessions
     const filtered = sessions.filter((s) => {
       // Multi-branch filter
-      if (isAdmin) {
+      if (allBranches) {
         if (!selectedBranches.includes(s.branchCode) && !selectedBranches.includes(s.branchName)) {
           return false;
         }
@@ -698,7 +712,7 @@ function ExportModal({
         </div>
 
         {/* Branch Selection Section */}
-        {isAdmin ? (
+        {allBranches ? (
           <div className="export-category-block" style={{ background: '#fff', border: '1px solid #d0ded8' }}>
             <div className="export-category-header">
               <span>
@@ -859,6 +873,7 @@ function getRefFromHash(): string | null {
 export function SessionLogsWorkspace({
   user,
   sessions,
+  allBranches,
   onUpdateSession,
 }: SessionLogsWorkspaceProps) {
   const [closing, setClosing] = useState(false);
@@ -880,6 +895,13 @@ export function SessionLogsWorkspace({
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [selectedBranch, setSelectedBranch] = useState<string>('ALL');
+  // D204: the branch picker only exists while every branch is shown; going back to the home branch drops a pick for another one
+  // (state adjusted while rendering, the pattern React documents for "reset state when a prop changes")
+  const [wasAllBranches, setWasAllBranches] = useState(allBranches);
+  if (wasAllBranches !== allBranches) {
+    setWasAllBranches(allBranches);
+    if (!allBranches) setSelectedBranch('ALL');
+  }
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState<PageSize>(15);
   const [currentPage, setCurrentPage] = useState(1);
@@ -910,12 +932,12 @@ export function SessionLogsWorkspace({
   const isManager = user.roles.includes('MANAGER');
   const canExport = isAdmin || isManager;
 
-  // Branch scoping: Only ADMIN sees across all branches. Others are strictly scoped to user's branch.
+  // Branch scoping (D204): every branch only when `allBranches` (ADMIN, see utils/branchScope.ts); otherwise the user's branch.
   const branchScopedSessions = useMemo(() => {
-    if (isAdmin) return sessions;
+    if (allBranches) return sessions;
     if (!user.branchCode) return [];
     return sessions.filter((s) => s.branchCode === user.branchCode);
-  }, [sessions, isAdmin, user.branchCode]);
+  }, [sessions, allBranches, user.branchCode]);
 
   // Extract unique branch codes & names for Admin filter
   const branchOptions = useMemo(() => {
@@ -932,7 +954,7 @@ export function SessionLogsWorkspace({
   const baseFilteredSessions = useMemo(() => {
     return branchScopedSessions.filter((s) => {
       // Branch filter (Admin only)
-      if (isAdmin && selectedBranch !== 'ALL') {
+      if (allBranches && selectedBranch !== 'ALL') {
         const matchBranch =
           s.branchCode === selectedBranch || s.branchName === selectedBranch;
         if (!matchBranch) return false;
@@ -984,7 +1006,7 @@ export function SessionLogsWorkspace({
     });
   }, [
     branchScopedSessions,
-    isAdmin,
+    allBranches,
     selectedBranch,
     startDate,
     endDate,
@@ -1255,7 +1277,9 @@ export function SessionLogsWorkspace({
         ) : (
           <Panel title="ไม่พบรายการ Session" eyebrow="ไม่พบข้อมูล">
             <p className="muted">
-              ไม่พบข้อมูล Session ที่เลือก หรือรายการนี้ถูกลบแล้ว
+              {canSwitchBranchScope(user) && !allBranches
+                ? `ไม่พบ Session นี้ในสาขา ${user.branch} (ถ้าเป็นของสาขาอื่น ติ๊ก "ดูทุกสาขา" ที่หัวจอ) หรือรายการนี้ถูกลบแล้ว`
+                : 'ไม่พบข้อมูล Session ที่เลือก หรือรายการนี้ถูกลบแล้ว'}
             </p>
           </Panel>
         )}
@@ -1275,7 +1299,7 @@ export function SessionLogsWorkspace({
           isOpen={isExportModalOpen}
           onClose={() => setIsExportModalOpen(false)}
           sessions={branchScopedSessions}
-          isAdmin={isAdmin}
+          allBranches={allBranches}
           userBranchCode={user.branchCode}
           userBranchName={user.branch}
           branchOptions={branchOptions}
@@ -1294,7 +1318,7 @@ export function SessionLogsWorkspace({
               ประวัติการทำรายการ
             </h2>
             <p className="muted" style={{ margin: 0 }}>
-              ตรวจสอบประวัติการบริการ · {isAdmin ? 'ทุกสาขา' : `สาขา ${user.branch}`}
+              ตรวจสอบประวัติการบริการ · {allBranches ? 'ทุกสาขา' : `สาขา ${user.branch}`}
             </p>
           </div>
         </div>
@@ -1395,7 +1419,7 @@ export function SessionLogsWorkspace({
           </div>
 
           {/* Admin Branch Selector */}
-          {isAdmin && branchOptions.length > 0 && (
+          {allBranches && branchOptions.length > 0 && (
             <div className="logs-select-wrap" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <select
                 value={selectedBranch}
@@ -1488,7 +1512,7 @@ export function SessionLogsWorkspace({
               <th>รายการล่าสุด</th>
               <th style={{ width: '170px' }}>สถานะ</th>
               <th style={{ width: '110px' }}>ผู้ดูแล</th>
-              {isAdmin && <th style={{ width: '100px' }}>สาขา</th>}
+              {allBranches && <th style={{ width: '100px' }}>สาขา</th>}
               <th style={{ width: '130px' }}>เวลา</th>
               <th style={{ width: '110px', textAlign: 'center' }}>จัดการ</th>
             </tr>
@@ -1497,7 +1521,7 @@ export function SessionLogsWorkspace({
             {paginatedSessions.length === 0 ? (
               <tr>
                 <td
-                  colSpan={isAdmin ? 8 : 7}
+                  colSpan={allBranches ? 8 : 7}
                   style={{ textAlign: 'center', padding: '40px 20px' }}
                 >
                   <div className="empty-state" style={{ border: 'none', background: 'transparent' }}>
@@ -1555,7 +1579,7 @@ export function SessionLogsWorkspace({
                       <UserIcon size={13} /> {s.staffId}
                     </span>
                   </td>
-                  {isAdmin && (
+                  {allBranches && (
                     <td>
                       <span
                         style={{
@@ -1647,7 +1671,7 @@ export function SessionLogsWorkspace({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <UserIcon size={12} /> {s.staffId}
                   </span>
-                  {isAdmin && (
+                  {allBranches && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#006663', fontWeight: 600 }}>
                       <Building2 size={12} /> {s.branchCode}
                     </span>

@@ -6060,3 +6060,23 @@ input[aria-invalid='true'] {
 .fmp-status-detail summary {
   cursor: pointer;
 }
+
+/* D204: ADMIN with a home branch switches between that branch and every branch (header) */
+.branch-scope-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #006663;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.branch-scope-switch input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #0abab5;
+}

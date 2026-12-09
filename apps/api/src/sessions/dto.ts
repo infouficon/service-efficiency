@@ -311,6 +311,25 @@ export class UpdateSelectionDto {
   @IsOptional()
   @IsIn(CUSTOMER_SOURCES)
   customerSource?: CustomerSourceValue;
+
+  /** SES-55: the trade-in (UTEC / COMASIA) contract or reference number; `null` clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tradeInRef?: string | null;
+
+  /** SES-55: the membership number for M-Guard / The 1; `null` clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  memberNo?: string | null;
+
+  /** SES-55: the points burned on that membership; `null` clears it. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99_999_999)
+  burnedPoints?: number | null;
 }
 
 export class ReportStockMissingDto {

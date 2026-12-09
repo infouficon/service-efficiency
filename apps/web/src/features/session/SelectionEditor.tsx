@@ -1256,6 +1256,53 @@ export function SelectionEditor({
           </tbody>
         </table>
       </fieldset>
+      {/* SES-55: references the cashier and the paper show; optional, no money amounts (D58) */}
+      <fieldset>
+        <legend>เลขอ้างอิง (ไม่บังคับ)</legend>
+        <div className="reference-fields">
+          <label className="reference-field">
+            <span>เลขอ้างอิง Trade-in (UTEC / COMASIA)</span>
+            <input
+              type="text"
+              maxLength={64}
+              value={value.tradeInRef ?? ''}
+              onChange={(e) => onChange({ ...value, tradeInRef: e.target.value })}
+            />
+          </label>
+          {(value.points.length > 0 || value.burnPoints.length > 0) && (
+            <>
+              <label className="reference-field">
+                <span>เบอร์สมาชิก (M-Guard / The 1 ที่ใช้สะสม)</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={32}
+                  value={value.memberNo ?? ''}
+                  onChange={(e) => onChange({ ...value, memberNo: e.target.value })}
+                />
+              </label>
+              {value.burnPoints.length > 0 && (
+                <label className="reference-field">
+                  <span>แต้มที่ใช้ (Burn)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={value.burnedPoints ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        burnedPoints: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
+                      })
+                    }
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </div>
+      </fieldset>
       <fieldset>
         <legend>
           Payment{' '}

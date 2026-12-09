@@ -24,6 +24,9 @@ export interface OrderViewSource {
   vatRefund?: boolean | null;
   taxInvoice?: boolean | null;
   receiptType?: ReceiptTypeValue | null;
+  tradeInRef?: string | null;
+  memberNo?: string | null;
+  burnedPoints?: number | null;
 }
 
 /** D128 labels, as staff picked them; sent with the code so FileMaker can show or map either (D129). */
@@ -100,6 +103,10 @@ export function orderView(s: OrderViewSource, paymentTypes: PaymentTypes) {
     ontop: s.ontop.map((o) => o.name),
     points: s.points.map((p) => p.name),
     burnPoints: s.burnPoints.map((b) => b.name),
+    // SES-55: what STAFF noted for the cashier (references, no money); none of it is required, and U•POS keeps keying its own details
+    tradeInRef: s.tradeInRef ?? null,
+    memberNo: s.memberNo ?? null,
+    burnedPoints: s.burnedPoints ?? null,
     posBillNo: s.posBillNo,
     vatRefund: Boolean(s.vatRefund),
     taxInvoice:

@@ -2649,3 +2649,16 @@ filters them by branch). Owner chose the web-only fix (2026-12-05).
 4. **Not changed.** API, database, ERP sync and every role. `GET /sessions` still lets any ADMIN ask for any branch; this is a view default, not a permission change.
 5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code. Whether ADMIN should be able to
    (for example a per-account "no SES access" that the ERP run respects) is a separate business decision; it is not part of this change.
+
+## D205 — Pilot 9 Dec: stock voice alert, trade-in / membership references (2026-12-09)
+
+From the pilot meeting of 2026-12-09 (stock team, cashiers, branch). Built on branch `feat/ses-stock-voice-alert`; not merged.
+
+1. **Voice alert on the stock page (SES-54).** While an order waits for "start" (`STOCK_REQUESTED`), the page speaks it every 10 s until somebody takes it: one order = its
+   queue spelled out ("A 0 1 2 โปรดรับงาน"), several = "มี N ออเดอร์รอรับงาน". A button turns it on or off (kept per device); browsers only speak after a touch on the page, so
+   the button also unlocks it. The cashier-side alert belongs to U•POS (UFPOS, another team), not built here.
+2. **References on the order (SES-55, part).** Three optional columns on `CustomerSession`: `tradeInRef` (UTEC / COMASIA contract number), `memberNo` and `burnedPoints`
+   (M-Guard / The 1). STAFF fills them in the selection editor; they show in the order summary, on the printed order (D58 sheet) and in `GET /integrations/pos/orders`
+   (`tradeInRef`, `memberNo`, `burnedPoints`, `null` when empty). U•POS gets the reference only, the cashier still keys the detail there, as agreed in the meeting.
+3. **Not built: money amounts (paid amount, on-top amount).** The meeting asked for them, but D58 / D26 say SES stores no money amounts and the printed order shows no prices.
+   Needs the owner's call on whether that rule changes. FileMaker does not read the three new fields yet; that needs KoB's script.

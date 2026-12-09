@@ -55,6 +55,9 @@ The orders of that branch (ERP `branch_code`) that have reached the cashier and 
       "ontop": ["AIS"],
       "points": ["MCard"],
       "burnPoints": [],
+      "tradeInRef": null,
+      "memberNo": null,
+      "burnedPoints": null,
       "posBillNo": null
     }
   ]

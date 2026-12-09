@@ -6080,3 +6080,16 @@ input[aria-invalid='true'] {
   height: 16px;
   accent-color: #0abab5;
 }
+
+/* SES-55: optional reference inputs (trade-in number, membership number, burned points) */
+.reference-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.reference-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}

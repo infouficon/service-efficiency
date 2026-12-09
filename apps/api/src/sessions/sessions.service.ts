@@ -1187,6 +1187,10 @@ export class SessionsService {
           receiptType: nextReceiptType,
           discountType: nextDiscountType,
           customerSource: nextCustomerSource,
+          // SES-55: `undefined` leaves a value alone, `null` clears it; blank text counts as cleared
+          tradeInRef: dto.tradeInRef === undefined ? undefined : dto.tradeInRef?.trim() || null,
+          memberNo: dto.memberNo === undefined ? undefined : dto.memberNo?.trim() || null,
+          burnedPoints: dto.burnedPoints,
         },
         include: sessionInclude,
       });

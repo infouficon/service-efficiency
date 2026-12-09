@@ -483,6 +483,11 @@ model CustomerSession {
   // D146: discount type and customer acquisition source
   discountType    DiscountType?
   customerSource  CustomerSource?
+  // SES-55: the trade-in contract number, and the membership card number with the points burned (M-Guard / The 1). No
+  // money amounts: SES stores none (D58, D26). Free for STAFF to fill; the cashier still keys the details in U•POS.
+  tradeInRef      String?       @db.VarChar(64)
+  memberNo        String?       @db.VarChar(32)
+  burnedPoints    Int?
   rebuyOfId      String?       @unique @db.VarChar(36)
   rebuyOf        CustomerSession? @relation("Rebuy", fields: [rebuyOfId], references: [id], onDelete: SetNull)
   rebuiltAs      CustomerSession? @relation("Rebuy")

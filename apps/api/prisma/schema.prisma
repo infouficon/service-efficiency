@@ -483,8 +483,10 @@ model CustomerSession {
   // D146: discount type and customer acquisition source
   discountType    DiscountType?
   customerSource  CustomerSource?
-  // SES-55: the trade-in contract number, and the membership card number with the points burned (M-Guard / The 1). No
-  // money amounts: SES stores none (D58, D26). Free for STAFF to fill; the cashier still keys the details in U•POS.
+  // SES-55 / D205: what the customer pays and the on-top amount (baht), the trade-in contract number, and the membership
+  // card number with the points burned (M-Guard / The 1). Optional, noted by STAFF; the cashier still keys the details in U•POS.
+  paidAmount      Decimal?      @db.Decimal(12, 2)
+  ontopAmount     Decimal?      @db.Decimal(12, 2)
   tradeInRef      String?       @db.VarChar(64)
   memberNo        String?       @db.VarChar(32)
   burnedPoints    Int?

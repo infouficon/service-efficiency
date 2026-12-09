@@ -150,6 +150,12 @@ function StockBadge({ sku }: { sku: CatalogSku }) {
  * Choosing the main products (F2, F3, D72): cascading dropdowns (Category → Model → Capacity → Color)
  * that adds to a list, each product with a `−` / `+` quantity stepper. Several main products can be added.
  */
+/** An amount typed in a baht box: blank or not a number clears it, negatives and more than two decimals are cut. */
+function moneyOrNull(text: string): number | null {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isFinite(n) ? null : Math.max(0, Math.round(n * 100) / 100);
+}
+
 export function SelectionEditor({
   value,
   onChange,
@@ -1256,10 +1262,34 @@ export function SelectionEditor({
           </tbody>
         </table>
       </fieldset>
-      {/* SES-55: references the cashier and the paper show; optional, no money amounts (D58) */}
+      {/* SES-55 / D205: what the cashier and the paper show; all optional */}
       <fieldset>
-        <legend>เลขอ้างอิง (ไม่บังคับ)</legend>
+        <legend>ยอดและเลขอ้างอิง (ไม่บังคับ)</legend>
         <div className="reference-fields">
+          <label className="reference-field">
+            <span>ยอดที่ลูกค้าชำระ (บาท)</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              value={value.paidAmount ?? ''}
+              onChange={(e) => onChange({ ...value, paidAmount: moneyOrNull(e.target.value) })}
+            />
+          </label>
+          {value.ontop.length > 0 && (
+            <label className="reference-field">
+              <span>ยอด On top ({value.ontop.join(', ')}) (บาท)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                value={value.ontopAmount ?? ''}
+                onChange={(e) => onChange({ ...value, ontopAmount: moneyOrNull(e.target.value) })}
+              />
+            </label>
+          )}
           <label className="reference-field">
             <span>เลขอ้างอิง Trade-in (UTEC / COMASIA)</span>
             <input

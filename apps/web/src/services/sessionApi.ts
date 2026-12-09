@@ -51,6 +51,9 @@ export interface ApiSession {
   receiptType?: ReceiptType | null;
   discountType?: DiscountType | null;
   customerSource?: CustomerSource | null;
+  /** Decimal columns come over JSON as text. */
+  paidAmount?: string | number | null;
+  ontopAmount?: string | number | null;
   tradeInRef?: string | null;
   memberNo?: string | null;
   burnedPoints?: number | null;
@@ -201,6 +204,8 @@ export function mapApiSessionToMockSession(s: ApiSession): MockSession {
       receiptType: s.receiptType ?? null,
       discountType: s.discountType ?? null,
       customerSource: s.customerSource ?? null,
+      paidAmount: s.paidAmount == null ? null : Number(s.paidAmount),
+      ontopAmount: s.ontopAmount == null ? null : Number(s.ontopAmount),
       tradeInRef: s.tradeInRef ?? null,
       memberNo: s.memberNo ?? null,
       burnedPoints: s.burnedPoints ?? null,
@@ -435,6 +440,8 @@ export async function updateSelectionApi(
     discountType: selection.discountType ?? undefined,
     customerSource: selection.customerSource ?? undefined,
     // SES-55: always sent, `null` clears a value staff took away
+    paidAmount: selection.paidAmount ?? null,
+    ontopAmount: selection.ontopAmount ?? null,
     tradeInRef: selection.tradeInRef?.trim() || null,
     memberNo: selection.memberNo?.trim() || null,
     burnedPoints: selection.burnedPoints ?? null,

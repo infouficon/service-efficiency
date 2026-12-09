@@ -16,3 +16,8 @@ test('each note becomes a labelled line, in a fixed order', () => {
   assert.equal(lines[0].value, 'UT-001');
   assert.equal(lines[1].value, '0812345678');
 });
+
+test('D205: the amounts show in baht, an empty or zero amount is left out', () => {
+  const lines = referenceNotes({ paidAmount: 39900.5, ontopAmount: 0 });
+  assert.deepEqual(lines, [{ label: 'ยอดชำระ', value: '39,900.5 บาท' }]);
+});

@@ -20,11 +20,13 @@ const order = {
   posBillNo: null,
 };
 
-test('SES-55: the cashier sees what staff noted (references as text, points as a number)', () => {
+test('SES-55: the cashier sees what staff noted (amounts and points as numbers, references as text)', () => {
   const view = orderView(
-    { ...order, tradeInRef: 'UT-001', memberNo: '0812345678', burnedPoints: 200 },
+    { ...order, paidAmount: '39900.50', ontopAmount: 1500, tradeInRef: 'UT-001', memberNo: '0812345678', burnedPoints: 200 },
     new Map(),
   );
+  assert.equal(view.paidAmount, 39900.5);
+  assert.equal(view.ontopAmount, 1500);
   assert.equal(view.tradeInRef, 'UT-001');
   assert.equal(view.memberNo, '0812345678');
   assert.equal(view.burnedPoints, 200);
@@ -32,6 +34,8 @@ test('SES-55: the cashier sees what staff noted (references as text, points as a
 
 test('SES-55: an order without them says null, not zero', () => {
   const view = orderView(order, new Map());
+  assert.equal(view.paidAmount, null);
+  assert.equal(view.ontopAmount, null);
   assert.equal(view.tradeInRef, null);
   assert.equal(view.memberNo, null);
   assert.equal(view.burnedPoints, null);

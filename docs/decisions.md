@@ -2650,15 +2650,23 @@ filters them by branch). Owner chose the web-only fix (2026-12-05).
 5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code. Whether ADMIN should be able to
    (for example a per-account "no SES access" that the ERP run respects) is a separate business decision; it is not part of this change.
 
-## D205 — Pilot 9 Dec: stock voice alert, trade-in / membership references (2026-12-09)
+## D205 — Pilot 9 Dec: stock voice alert, amounts and references on the order, realtime pages (2026-12-09)
 
 From the pilot meeting of 2026-12-09 (stock team, cashiers, branch). Built on branch `feat/ses-stock-voice-alert`; not merged.
 
 1. **Voice alert on the stock page (SES-54).** While an order waits for "start" (`STOCK_REQUESTED`), the page speaks it every 10 s until somebody takes it: one order = its
    queue spelled out ("A 0 1 2 โปรดรับงาน"), several = "มี N ออเดอร์รอรับงาน". A button turns it on or off (kept per device); browsers only speak after a touch on the page, so
    the button also unlocks it. The cashier-side alert belongs to U•POS (UFPOS, another team), not built here.
-2. **References on the order (SES-55, part).** Three optional columns on `CustomerSession`: `tradeInRef` (UTEC / COMASIA contract number), `memberNo` and `burnedPoints`
-   (M-Guard / The 1). STAFF fills them in the selection editor; they show in the order summary, on the printed order (D58 sheet) and in `GET /integrations/pos/orders`
-   (`tradeInRef`, `memberNo`, `burnedPoints`, `null` when empty). U•POS gets the reference only, the cashier still keys the detail there, as agreed in the meeting.
-3. **Not built: money amounts (paid amount, on-top amount).** The meeting asked for them, but D58 / D26 say SES stores no money amounts and the printed order shows no prices.
-   Needs the owner's call on whether that rule changes. FileMaker does not read the three new fields yet; that needs KoB's script.
+2. **Amounts and references on the order (SES-55).** Five optional columns on `CustomerSession`: `paidAmount` and `ontopAmount` (baht), `tradeInRef` (UTEC / COMASIA contract
+   number), `memberNo` and `burnedPoints` (M-Guard / The 1). STAFF fills them in the selection editor; they show in the order summary, on the printed order and in
+   `GET /integrations/pos/orders` (`null` when empty). U•POS gets them as information only: the cashier still keys the detail there, as agreed in the meeting.
+3. **Rule changed: SES may now store the amount the customer pays and the on-top amount.** The owner confirmed it on 2026-12-09, against D58 / D26 ("SES stores no money amounts").
+   Still true: no item prices, no totals, no legal receipt (that stays in U•POS); the printed order's note "ไม่แสดงราคา" became "(สรุปรายการ)" because the amounts now print.
+   FileMaker does not read the new fields yet; that needs KoB's script.
+4. **Realtime pages (SES-60).** Owner: the system must be realtime, 100 %. Every successful write (`POST/PUT/PATCH/DELETE`, any controller) wakes the open pages through
+   `GET /api/realtime/events` (server-sent events, needs a login, no data in the stream: the page then refetches its own scope). The 4 s poll stays as a safety net
+   (4 s while the line is down, 15 s while it is up), because a write on another API instance and the background FileMaker status updates do not go through the stream.
+   A page in a background tab keeps receiving it, which a timer does not (the meeting's "order does not pop up until I click" came from that). U•POS can use the same line at
+   `GET /integrations/pos/events` (bearer key) instead of its timer. Single API instance assumed; with more than one, add a shared bus (Redis) before relying on it.
+5. **Stock is not realtime and is not changed here (SES-57, open).** Stock still comes from warroom (5 pulls a day) because the owner cut the ERP pulls to protect FileMaker.
+   xDBC (ODBC/JDBC) is **off** on pos.uficon.net (Admin API, 2026-11-12); turning it on and adding an ODBC driver to the API is a decision for the owner and KoB, see the note on SES-57.

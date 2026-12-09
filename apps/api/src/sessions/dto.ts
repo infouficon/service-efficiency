@@ -7,6 +7,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -311,6 +312,20 @@ export class UpdateSelectionDto {
   @IsOptional()
   @IsIn(CUSTOMER_SOURCES)
   customerSource?: CustomerSourceValue;
+
+  /** SES-55 / D205: what the customer pays, in baht; `null` clears it. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999)
+  paidAmount?: number | null;
+
+  /** SES-55 / D205: the on-top amount, in baht; `null` clears it. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999)
+  ontopAmount?: number | null;
 
   /** SES-55: the trade-in (UTEC / COMASIA) contract or reference number; `null` clears it. */
   @IsOptional()

@@ -37,6 +37,7 @@ import {
   fetchSessionsApi,
   acknowledgeManagerAlertApi,
 } from '../services/sessionApi';
+import { openChangeStream } from '../services/changeStream';
 import {
   isToday,
   getSessionMissingDescription,
@@ -202,11 +203,38 @@ export function App({
       }
     };
 
-    loadSessions();
-    const timer = setInterval(loadSessions, 4000);
+    // SES-60: refresh the moment the server says something changed; the poll is a safety net (4 s while the line is down,
+    // 15 s while it is up). A change that arrives during a load asks for one more load right after it, never a pile of them.
+    let loading = false;
+    let again = false;
+    const refresh = async () => {
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      try {
+        await loadSessions();
+      } finally {
+        loading = false;
+      }
+      if (again && mounted) {
+        again = false;
+        void refresh();
+      }
+    };
+    let timer: ReturnType<typeof setInterval>;
+    const poll = (open: boolean) => {
+      clearInterval(timer);
+      timer = setInterval(refresh, open ? 15000 : 4000);
+    };
+    poll(false);
+    const closeStream = openChangeStream(refresh, poll);
+    void refresh();
     return () => {
       mounted = false;
       clearInterval(timer);
+      closeStream();
     };
   }, [user.branchCode, user.roles, allBranches]);
 

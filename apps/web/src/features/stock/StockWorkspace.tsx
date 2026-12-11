@@ -155,8 +155,23 @@ export function StockWorkspace({
   );
 
   // Voice alert: orders still waiting for "start" are spoken every 10 s until taken. Browsers only allow speech after
-  // the person has touched the page, so the switch is a button; the choice is kept on this device.
-  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') === 'on');
+  // the person has touched the page, so the first tap anywhere unlocks speech; it is on by default and the button
+  // switches it off (the choice is kept on this device).
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') !== 'off');
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const unlock = () => {
+      const silent = new SpeechSynthesisUtterance(' ');
+      silent.volume = 0;
+      window.speechSynthesis.speak(silent);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
   const waitingKey = stockQueue
     .filter((s) => s.state === 'STOCK_REQUESTED')
     .map((s) => s.queue)

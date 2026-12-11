@@ -198,6 +198,12 @@ export interface Selection {
   discountType?: DiscountType | null;
   /** D146: customer acquisition / lead source channel (required before confirming). */
   customerSource?: CustomerSource | null;
+  /** SES-55 / D205: what the customer pays and the on-top amount (baht); trade-in (UTEC / COMASIA) contract number; membership number and the points burned on it. */
+  paidAmount?: number | null;
+  ontopAmount?: number | null;
+  tradeInRef?: string | null;
+  memberNo?: string | null;
+  burnedPoints?: number | null;
 }
 
 export type Timestamp =

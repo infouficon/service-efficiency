@@ -150,6 +150,34 @@ function StockBadge({ sku }: { sku: CatalogSku }) {
  * Choosing the main products (F2, F3, D72): cascading dropdowns (Category → Model → Capacity → Color)
  * that adds to a list, each product with a `−` / `+` quantity stepper. Several main products can be added.
  */
+/** An amount typed in a baht box: blank or not a number clears it, negatives and more than two decimals are cut. */
+function moneyOrNull(text: string): number | null {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isFinite(n) ? null : Math.max(0, Math.round(n * 100) / 100);
+}
+
+/** Baht box that keeps what is being typed ("12." or "12.5") and only reports the parsed amount, so the decimal point is not eaten. */
+function MoneyInput({ value, onChange }: { value: number | null; onChange: (amount: number | null) => void }) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  useEffect(() => {
+    // Follow outside changes (another order opened, form reset) but not our own typing.
+    if (moneyOrNull(draft) !== value) setDraft(value == null ? '' : String(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onChange={(e) => {
+        const text = e.target.value;
+        if (!/^\d*\.?\d{0,2}$/.test(text)) return;
+        setDraft(text);
+        onChange(moneyOrNull(text));
+      }}
+    />
+  );
+}
+
 export function SelectionEditor({
   value,
   onChange,
@@ -1255,6 +1283,63 @@ export function SelectionEditor({
             ))}
           </tbody>
         </table>
+      </fieldset>
+      {/* SES-55 / D205: what the cashier and the paper show; all optional */}
+      <fieldset>
+        <legend>ยอดและเลขอ้างอิง (ไม่บังคับ)</legend>
+        <div className="reference-fields">
+          <label className="reference-field">
+            <span>ยอดที่ลูกค้าชำระ (บาท)</span>
+            <MoneyInput value={value.paidAmount ?? null} onChange={(paidAmount) => onChange({ ...value, paidAmount })} />
+          </label>
+          {value.ontop.length > 0 && (
+            <label className="reference-field">
+              <span>ยอด On top ({value.ontop.join(', ')}) (บาท)</span>
+              <MoneyInput value={value.ontopAmount ?? null} onChange={(ontopAmount) => onChange({ ...value, ontopAmount })} />
+            </label>
+          )}
+          <label className="reference-field">
+            <span>เลขอ้างอิง Trade-in (UTEC / COMASIA)</span>
+            <input
+              type="text"
+              maxLength={64}
+              value={value.tradeInRef ?? ''}
+              onChange={(e) => onChange({ ...value, tradeInRef: e.target.value })}
+            />
+          </label>
+          {(value.points.length > 0 || value.burnPoints.length > 0) && (
+            <>
+              <label className="reference-field">
+                <span>เบอร์สมาชิก (M-Guard / The 1 ที่ใช้สะสม)</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={32}
+                  value={value.memberNo ?? ''}
+                  onChange={(e) => onChange({ ...value, memberNo: e.target.value })}
+                />
+              </label>
+              {value.burnPoints.length > 0 && (
+                <label className="reference-field">
+                  <span>แต้มที่ใช้ (Burn)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={value.burnedPoints ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        burnedPoints: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
+                      })
+                    }
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </div>
       </fieldset>
       <fieldset>
         <legend>

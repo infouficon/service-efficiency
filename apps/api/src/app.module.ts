@@ -10,6 +10,7 @@ import { ColorsModule } from './colors/colors.module';
 import { QueueModule } from './queue/queue.module';
 import { SettingsModule } from './settings/settings.module';
 import { SessionsModule } from './sessions/sessions.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnvironment } from './config/environment';
@@ -29,6 +30,7 @@ import { HealthController } from './health.controller';
     QueueModule,
     SettingsModule,
     SessionsModule,
+    RealtimeModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath:

@@ -30,7 +30,7 @@
 
 Start at [docs/agents/README.md](docs/agents/README.md). Domain language and invariants are in
 [CONTEXT.md](CONTEXT.md); keep it updated when a term or entity changes. Architectural decisions go in
-[docs/adr/](docs/adr/README.md); business decisions go in `docs/decisions.md` (next free number: D205; `main` has D199, D200, D204 and `develop` has D197, D198, D201–D203).
+[docs/adr/](docs/adr/README.md); business decisions go in `docs/decisions.md` (next free number: D206; `main` has D199, D200, D204 and `develop` has D197, D198, D201–D203).
 
 Source of truth when documents disagree: the code, then `docs/decisions.md` (newer D-numbers win),
 then the rest of `docs/`. Known gaps are listed in [docs/agents/hazards.md](docs/agents/hazards.md); do not

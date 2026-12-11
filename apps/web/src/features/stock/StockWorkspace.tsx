@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { STOCK_ALERT_INTERVAL_MS, stockAlertPhrase } from '../../utils/stockVoiceAlert';
 import {
   Package,
   Search,
@@ -152,6 +153,29 @@ export function StockWorkspace({
   const cancelledAlertSessions = sessions.filter(
     (s) => needsStockAck(s) && inBranchScope(s, allBranches, user.branchCode),
   );
+
+  // Voice alert: orders still waiting for "start" are spoken every 10 s until taken. Browsers only allow speech after
+  // the person has touched the page, so the switch is a button; the choice is kept on this device.
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') === 'on');
+  const waitingKey = stockQueue
+    .filter((s) => s.state === 'STOCK_REQUESTED')
+    .map((s) => s.queue)
+    .join('|');
+  useEffect(() => {
+    const phrase = voiceOn && waitingKey ? stockAlertPhrase(waitingKey.split('|').map((queue) => ({ queue }))) : null;
+    if (!phrase || !('speechSynthesis' in window)) return;
+    const say = () => {
+      const u = new SpeechSynthesisUtterance(phrase);
+      u.lang = 'th-TH';
+      window.speechSynthesis.speak(u);
+    };
+    say();
+    const timer = window.setInterval(say, STOCK_ALERT_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.speechSynthesis.cancel();
+    };
+  }, [voiceOn, waitingKey]);
 
   // on a phone the queue and the order take turns: an opened order starts at the top (its "back" button and banners)
   useEffect(() => {
@@ -429,6 +453,23 @@ export function StockWorkspace({
           data-mobile-detail={mobileShowDetail && selectedSession ? 'true' : 'false'}
         >
           <div className="stock-queue-column">
+            <button
+              className="tab-btn"
+              aria-pressed={voiceOn}
+              onClick={() => {
+                const next = !voiceOn;
+                setVoiceOn(next);
+                localStorage.setItem('ses.stockVoice', next ? 'on' : 'off');
+                // The tap is the user gesture browsers require before they let a page speak: say something now to unlock it.
+                if (next && 'speechSynthesis' in window) {
+                  const hello = new SpeechSynthesisUtterance('เปิดเสียงแจ้งเตือนแล้ว');
+                  hello.lang = 'th-TH';
+                  window.speechSynthesis.speak(hello);
+                }
+              }}
+            >
+              {voiceOn ? '🔊 เสียงแจ้งเตือน: เปิด' : '🔇 เสียงแจ้งเตือน: ปิด'}
+            </button>
             <div className="queue-filter-tabs">
               <button
                 className={`tab-btn ${filter === 'ALL' ? 'active' : ''}`}

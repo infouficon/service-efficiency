@@ -55,6 +55,11 @@ The orders of that branch (ERP `branch_code`) that have reached the cashier and 
       "ontop": ["AIS"],
       "points": ["MCard"],
       "burnPoints": [],
+      "paidAmount": null,
+      "ontopAmount": null,
+      "tradeInRef": null,
+      "memberNo": null,
+      "burnedPoints": null,
       "posBillNo": null
     }
   ]
@@ -115,3 +120,9 @@ U•POS should **retry until it gets a 2xx** (the call is idempotent) and may po
 > (3) เรียก `POST /bills` ตอนเปิดบิลสำเร็จ (retry จนได้ 2xx) (4) ตกลงว่า "เวลาเปิดบิล" คือขณะไหน (บันทึก/ออกใบกำกับ/รับชำระ)
 > (5) ตอบว่าหน้า `/register` รับ `?branch=<branch_code>` เพื่อบอกสาขาที่ลูกค้าลงทะเบียนได้ไหม (ใช้กับ QR ท้ายใบเสร็จของ SES)
 > คีย์ (`POS_API_KEY` ฝั่ง SES / ชื่อที่ U•POS ตั้งเอง) ให้เจ้าของระบบตั้งใน Coolify/Vercel เอง ไม่ส่งในแชตหรือ issue
+
+## Realtime: `GET /api/integrations/pos/events` (SES-60, D205)
+
+Same bearer key. `text/event-stream`: `event: changed` (no data) the moment any order in SES changes, `: ping` comments every 15 s. On `changed`, call `GET orders` again
+instead of waiting for a timer. The server closes the line every 10 minutes; `EventSource` re-connects by itself. A browser tab in the background keeps receiving it
+(timers there are throttled, which is why an order sometimes appeared only after a click). Keep a slow timer as a safety net.

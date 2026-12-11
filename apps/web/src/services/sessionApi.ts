@@ -51,6 +51,12 @@ export interface ApiSession {
   receiptType?: ReceiptType | null;
   discountType?: DiscountType | null;
   customerSource?: CustomerSource | null;
+  /** Decimal columns come over JSON as text. */
+  paidAmount?: string | number | null;
+  ontopAmount?: string | number | null;
+  tradeInRef?: string | null;
+  memberNo?: string | null;
+  burnedPoints?: number | null;
   fmp?: FmpStatus | null;
   rebuyOf?: { id: string; reference: string } | null;
   rebuiltAs?: { id: string; reference: string } | null;
@@ -198,6 +204,11 @@ export function mapApiSessionToMockSession(s: ApiSession): MockSession {
       receiptType: s.receiptType ?? null,
       discountType: s.discountType ?? null,
       customerSource: s.customerSource ?? null,
+      paidAmount: s.paidAmount == null ? null : Number(s.paidAmount),
+      ontopAmount: s.ontopAmount == null ? null : Number(s.ontopAmount),
+      tradeInRef: s.tradeInRef ?? null,
+      memberNo: s.memberNo ?? null,
+      burnedPoints: s.burnedPoints ?? null,
     },
     stockPendingReview: s.stockReview
       ? {
@@ -428,6 +439,12 @@ export async function updateSelectionApi(
     receiptType: selection.receiptType ?? undefined,
     discountType: selection.discountType ?? undefined,
     customerSource: selection.customerSource ?? undefined,
+    // SES-55: always sent, `null` clears a value staff took away
+    paidAmount: selection.paidAmount ?? null,
+    ontopAmount: selection.ontopAmount ?? null,
+    tradeInRef: selection.tradeInRef?.trim() || null,
+    memberNo: selection.memberNo?.trim() || null,
+    burnedPoints: selection.burnedPoints ?? null,
     // F3: the main products as a whole list (SKU id + quantity)
     items: selection.items.map((item) => ({
       skuId: item.product.id,

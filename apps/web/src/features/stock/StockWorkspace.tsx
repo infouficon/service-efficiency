@@ -156,7 +156,7 @@ export function StockWorkspace({
 
   // Voice alert: orders still waiting for "start" are spoken every 10 s until taken. Browsers only allow speech after
   // the person has touched the page, so the switch is a button; the choice is kept on this device.
-  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') !== 'off');
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') === 'on');
   const waitingKey = stockQueue
     .filter((s) => s.state === 'STOCK_REQUESTED')
     .map((s) => s.queue)
@@ -460,6 +460,12 @@ export function StockWorkspace({
                 const next = !voiceOn;
                 setVoiceOn(next);
                 localStorage.setItem('ses.stockVoice', next ? 'on' : 'off');
+                // The tap is the user gesture browsers require before they let a page speak: say something now to unlock it.
+                if (next && 'speechSynthesis' in window) {
+                  const hello = new SpeechSynthesisUtterance('เปิดเสียงแจ้งเตือนแล้ว');
+                  hello.lang = 'th-TH';
+                  window.speechSynthesis.speak(hello);
+                }
               }}
             >
               {voiceOn ? '🔊 เสียงแจ้งเตือน: เปิด' : '🔇 เสียงแจ้งเตือน: ปิด'}

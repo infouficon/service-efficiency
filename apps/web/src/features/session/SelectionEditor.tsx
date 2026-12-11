@@ -156,6 +156,28 @@ function moneyOrNull(text: string): number | null {
   return text.trim() === '' || !Number.isFinite(n) ? null : Math.max(0, Math.round(n * 100) / 100);
 }
 
+/** Baht box that keeps what is being typed ("12." or "12.5") and only reports the parsed amount, so the decimal point is not eaten. */
+function MoneyInput({ value, onChange }: { value: number | null; onChange: (amount: number | null) => void }) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  useEffect(() => {
+    // Follow outside changes (another order opened, form reset) but not our own typing.
+    if (moneyOrNull(draft) !== value) setDraft(value == null ? '' : String(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onChange={(e) => {
+        const text = e.target.value;
+        if (!/^\d*\.?\d{0,2}$/.test(text)) return;
+        setDraft(text);
+        onChange(moneyOrNull(text));
+      }}
+    />
+  );
+}
+
 export function SelectionEditor({
   value,
   onChange,
@@ -1268,26 +1290,12 @@ export function SelectionEditor({
         <div className="reference-fields">
           <label className="reference-field">
             <span>ยอดที่ลูกค้าชำระ (บาท)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="0.01"
-              value={value.paidAmount ?? ''}
-              onChange={(e) => onChange({ ...value, paidAmount: moneyOrNull(e.target.value) })}
-            />
+            <MoneyInput value={value.paidAmount ?? null} onChange={(paidAmount) => onChange({ ...value, paidAmount })} />
           </label>
           {value.ontop.length > 0 && (
             <label className="reference-field">
               <span>ยอด On top ({value.ontop.join(', ')}) (บาท)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.01"
-                value={value.ontopAmount ?? ''}
-                onChange={(e) => onChange({ ...value, ontopAmount: moneyOrNull(e.target.value) })}
-              />
+              <MoneyInput value={value.ontopAmount ?? null} onChange={(ontopAmount) => onChange({ ...value, ontopAmount })} />
             </label>
           )}
           <label className="reference-field">

@@ -2680,8 +2680,8 @@ numbers hard to type, and FileMaker did not see them. He chose (2026-12-12):
    choices. Each points card ticked (earn or burn) has its own membership number, and when burning the points used, right under the Points table. The amount the customer
    pays sits inside Payment. Stored as JSON on `CustomerSession`: `ontopDetails` = `[{name, amount, tradeInRef}]`, `pointDetails` = `[{card, memberNo, burned}]`
    (`apps/api/src/sessions/reference-details.ts`); a note for an On top or card no longer picked goes with it. `paidAmount` stays. D205's `ontopAmount`, `tradeInRef`,
-   `memberNo`, `burnedPoints` were copied into the lists by the migration, are no longer written, and are still accepted (ignored) from pages opened before 1.0.21;
-   drop them in a later release.
+   `memberNo`, `burnedPoints` were copied into the lists by the migration onto an item the order really has picked (a value with no such item stays only in
+   its old column), are no longer written, and are still accepted (ignored) from pages opened before 1.0.21; drop them in a later release.
 2. **Numbers typed as read.** Amount and points boxes show thousands separators while typing, the unit (บาท / แต้ม) inside the box, the phone's number pad, at most
    8 whole digits (the server's limit) and 2 decimals for baht.
 3. **FileMaker (U•POS) sees them in the held bill's note.** The order view adds `referenceNote` (all of it in one line of Thai). `ses` v5.2 appends it to the note

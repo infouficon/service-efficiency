@@ -2670,3 +2670,24 @@ From the pilot meeting of 2026-12-09 (stock team, cashiers, branch). Built on br
    `GET /integrations/pos/events` (bearer key) instead of its timer. Single API instance assumed; with more than one, add a shared bus (Redis) before relying on it.
 5. **Stock is not realtime and is not changed here (SES-57, open).** Stock still comes from warroom (5 pulls a day) because the owner cut the ERP pulls to protect FileMaker.
    xDBC (ODBC/JDBC) is **off** on pos.uficon.net (Admin API, 2026-11-12); turning it on and adding an ODBC driver to the API is a decision for the owner and KoB, see the note on SES-57.
+
+## D206 — Amounts and references per item, next to what they belong to; FileMaker gets them in the note; print alert at the counter (2026-12-12)
+
+The owner looked at D205's form on 2026-12-11: the boxes sat in one block at the end, away from the choices they belong to, one box for several On top or cards,
+numbers hard to type, and FileMaker did not see them. He chose (2026-12-12):
+
+1. **Per item (SES-55).** Each On top picked has its own amount, and the trade-in one (U Trade, D105) also its UTEC / COMASIA contract number, right under the On top
+   choices. Each points card ticked (earn or burn) has its own membership number, and when burning the points used, right under the Points table. The amount the customer
+   pays sits inside Payment. Stored as JSON on `CustomerSession`: `ontopDetails` = `[{name, amount, tradeInRef}]`, `pointDetails` = `[{card, memberNo, burned}]`
+   (`apps/api/src/sessions/reference-details.ts`); a note for an On top or card no longer picked goes with it. `paidAmount` stays. D205's `ontopAmount`, `tradeInRef`,
+   `memberNo`, `burnedPoints` were copied into the lists by the migration onto an item the order really has picked (a value with no such item stays only in
+   its old column), are no longer written, and are still accepted (ignored) from pages opened before 1.0.21; drop them in a later release.
+2. **Numbers typed as read.** Amount and points boxes show thousands separators while typing, the unit (บาท / แต้ม) inside the box, the phone's number pad, at most
+   8 whole digits (the server's limit) and 2 decimals for baht.
+3. **FileMaker (U•POS) sees them in the held bill's note.** The order view adds `referenceNote` (all of it in one line of Thai). `ses` v5.2 appends it to the note
+   (`$NOTE_FIELD`, the Comment that goes on to the real bill): one step, no new field, no FileMaker money field written (D205 point 3 still holds). Test on UAT, then prod
+   with KoB's OK; until then SES sends it and FileMaker ignores it.
+4. **Print alert at the counter (SES-64).** The staff page of an account with the STOCK role (the counter with the printer) speaks every new order sent to stock from
+   another account ("ออเดอร์ A 0 1 2 รอพิมพ์ใบออเดอร์", several = counted) every 10 s until stock takes it; SES keeps no "printed" mark, so taking the order is what stops
+   it. On by default, switch kept per device (`ses.printVoice`). Shares the voice code with the stock page (`utils/stockVoiceAlert.ts`), whose button now uses drawn icons.
+

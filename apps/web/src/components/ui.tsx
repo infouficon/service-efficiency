@@ -1,5 +1,5 @@
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Volume2, VolumeX, X } from 'lucide-react';
 import { toggleOption } from '../features/session/workflow';
 
 export function Modal({
@@ -154,5 +154,16 @@ export function Notice({
     >
       {children}
     </div>
+  );
+}
+
+/** SES-54 / SES-64: the switch for a page's voice alert (stockVoiceAlert.ts). */
+export function VoiceToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const Icon = on ? Volume2 : VolumeX;
+  return (
+    <button type="button" className="tab-btn voice-toggle" aria-pressed={on} onClick={onToggle}>
+      <Icon size={16} aria-hidden="true" />
+      {on ? 'เสียงแจ้งเตือน: เปิด' : 'เสียงแจ้งเตือน: ปิด'}
+    </button>
   );
 }

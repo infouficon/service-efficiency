@@ -55,16 +55,19 @@ The orders of that branch (ERP `branch_code`) that have reached the cashier and 
       "ontop": ["AIS"],
       "points": ["MCard"],
       "burnPoints": [],
-      "paidAmount": null,
-      "ontopAmount": null,
-      "tradeInRef": null,
-      "memberNo": null,
-      "burnedPoints": null,
+      "paidAmount": 45900,
+      "ontopDetails": [{ "name": "AIS", "amount": 2000, "tradeInRef": null }],
+      "pointDetails": [{ "card": "MCard", "memberNo": "0812345678", "burned": null }],
+      "referenceNote": "ยอดชำระ 45,900 · AIS 2,000 · MCard สมาชิก 0812345678",
       "posBillNo": null
     }
   ]
 }
 ```
+- `paidAmount`, `ontopDetails`, `pointDetails`, `referenceNote` (D206): what STAFF noted for the cashier, information only (the bill is still keyed in
+  U•POS): the amount paid (baht, `null` if not noted); per On top picked its `amount` (baht) and, for the trade-in one, `tradeInRef` (UTEC / COMASIA
+  contract number); per points card its `memberNo` and the points `burned` (only for a card in `burnPoints`). Entries with nothing noted are left out
+  (`[]`). `referenceNote` is all of it in one line of Thai, `null` when empty. They replace D205's `ontopAmount`, `tradeInRef`, `memberNo`, `burnedPoints`.
 - `reference` is the key to report back with; `queue` is what staff call the customer by (not unique across days).
 - The FileMaker message differs in one field only: its `accessories` is always empty and the list is under `accessoriesForCashier` (D97).
 - `items[].sn` are the serial numbers STOCK scanned (D92): `quantity` of them once the order is at the cashier (D111: always complete; `snMissing` = units without one, 0 on new orders, kept from D103); `upc` is the warroom barcode (null if unknown).

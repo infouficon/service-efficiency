@@ -29,7 +29,7 @@ import {
   points,
 } from '../../constants/options';
 import type { Category, PaymentDetail, PaymentMethod, Product, Selection } from '../../types/session';
-import { MultiSelect, Button, Modal, Notice } from '../../components/ui';
+import { Choices, Button, Modal, Notice } from '../../components/ui';
 import {
   addItem,
   CUSTOMER_SOURCE_SUB_OPTIONS,
@@ -150,33 +150,81 @@ function StockBadge({ sku }: { sku: CatalogSku }) {
  * Choosing the main products (F2, F3, D72): cascading dropdowns (Category → Model → Capacity → Color)
  * that adds to a list, each product with a `−` / `+` quantity stepper. Several main products can be added.
  */
-/** An amount typed in a baht box: blank or not a number clears it, negatives and more than two decimals are cut. */
-function moneyOrNull(text: string): number | null {
-  const n = Number(text);
-  return text.trim() === '' || !Number.isFinite(n) ? null : Math.max(0, Math.round(n * 100) / 100);
+/** Digits of a typed amount with thousands separators; `decimals` 2 keeps a point and up to two digits after it. */
+function groupDigits(raw: string, decimals: 0 | 2): string {
+  const cleaned = raw.replace(decimals ? /[^\d.]/g : /\D/g, '');
+  const [whole, ...rest] = cleaned.split('.');
+  // at most 8 digits before the point: the server takes amounts up to 99,999,999
+  const intPart = whole.replace(/^0+(?=\d)/, '').slice(0, 8).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return decimals && rest.length ? `${intPart || '0'}.${rest.join('').slice(0, decimals)}` : intPart;
 }
 
-/** Baht box that keeps what is being typed ("12." or "12.5") and only reports the parsed amount, so the decimal point is not eaten. */
-function MoneyInput({ value, onChange }: { value: number | null; onChange: (amount: number | null) => void }) {
-  const [draft, setDraft] = useState(value == null ? '' : String(value));
-  useEffect(() => {
-    // Follow outside changes (another order opened, form reset) but not our own typing.
-    if (moneyOrNull(draft) !== value) setDraft(value == null ? '' : String(value));
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+const amountOf = (text: string): number | null => {
+  const n = Number(text.replace(/,/g, ''));
+  return text.replace(/[,.]/g, '') === '' || !Number.isFinite(n) || n <= 0 ? null : n;
+};
+
+/**
+ * SES-55 / D206: a baht amount or a points count, typed the way it is read: thousands separators appear as you type
+ * ("45,900"), pasting "45,900.00" works, the phone shows its number pad, and the caret stays where you were typing.
+ */
+function NumberInput({
+  value,
+  onChange,
+  decimals,
+  unit,
+  label,
+}: {
+  value: number | null | undefined;
+  onChange: (n: number | null) => void;
+  decimals: 0 | 2;
+  unit: string;
+  label: string;
+}) {
+  const show = (n: number | null | undefined) =>
+    n == null ? '' : groupDigits(decimals ? String(Math.round(n * 100) / 100) : String(Math.floor(n)), decimals);
+  const [draft, setDraft] = useState(() => show(value));
+  const ref = useRef<HTMLInputElement>(null);
+  // follow outside changes (another order opened) but not our own typing
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (amountOf(draft) !== (value ?? null)) setDraft(show(value));
+  }
   return (
-    <input
-      type="text"
-      inputMode="decimal"
-      value={draft}
-      onChange={(e) => {
-        const text = e.target.value;
-        if (!/^\d*\.?\d{0,2}$/.test(text)) return;
-        setDraft(text);
-        onChange(moneyOrNull(text));
-      }}
-    />
+    <span className="number-input">
+      <input
+        ref={ref}
+        type="text"
+        inputMode={decimals ? 'decimal' : 'numeric'}
+        autoComplete="off"
+        aria-label={label}
+        value={draft}
+        onChange={(e) => {
+          const el = e.target;
+          // keep the caret after the same number of digits it was after, whatever commas move around it
+          const digitsBefore = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^\d.]/g, '').length;
+          const next = groupDigits(el.value, decimals);
+          setDraft(next);
+          onChange(amountOf(next));
+          requestAnimationFrame(() => {
+            const input = ref.current;
+            if (!input || document.activeElement !== input) return;
+            let pos = 0;
+            for (let seen = 0; pos < next.length && seen < digitsBefore; pos++) if (/[\d.]/.test(next[pos])) seen++;
+            input.setSelectionRange(pos, pos);
+          });
+        }}
+      />
+      <span className="number-input-unit" aria-hidden="true">
+        {unit}
+      </span>
+    </span>
   );
 }
+
+/** D105: the trade-in On top, the one that carries a UTEC / COMASIA contract number. */
+const isTradeIn = (ontopName: string) => /trade/i.test(ontopName);
 
 export function SelectionEditor({
   value,
@@ -618,6 +666,22 @@ export function SelectionEditor({
 
     setCardModalMethod(null);
   };
+
+  // SES-55 / D206: the notes kept per On top and per points card
+  const ontopDetail = (name: string) =>
+    value.ontopDetails?.find((d) => d.name === name) ?? { name, amount: null, tradeInRef: null };
+  const setOntopDetail = (name: string, patch: Partial<{ amount: number | null; tradeInRef: string | null }>) =>
+    onChange({
+      ...value,
+      ontopDetails: [...(value.ontopDetails ?? []).filter((d) => d.name !== name), { ...ontopDetail(name), ...patch }],
+    });
+  const pointDetail = (card: string) =>
+    value.pointDetails?.find((d) => d.card === card) ?? { card, memberNo: null, burned: null };
+  const setPointDetail = (card: string, patch: Partial<{ memberNo: string | null; burned: number | null }>) =>
+    onChange({
+      ...value,
+      pointDetails: [...(value.pointDetails ?? []).filter((d) => d.card !== card), { ...pointDetail(card), ...patch }],
+    });
 
   const renderPaymentChoices = (optionsList: string[]) => (
     <div className="choices payment-choices">
@@ -1246,13 +1310,47 @@ export function SelectionEditor({
           </div>
         )}
       </fieldset>
-      <MultiSelect
-        label="Ontop"
-        options={ontop}
-        value={value.ontop}
-        onChange={(ontop) => onChange({ ...value, ontop })}
-      />
-      {/* Points earned and points burned use the same cards: one table, a row per card */}
+      {/* D206: each On top picked takes its amount right under it; the trade-in one also its contract number */}
+      <fieldset>
+        <legend>Ontop</legend>
+        <Choices options={ontop} value={value.ontop} onChange={(next) => onChange({ ...value, ontop: next })} />
+        {value.ontop.length > 0 && (
+          <div className="item-notes">
+            {value.ontop.map((name) => {
+              const d = ontopDetail(name);
+              return (
+                <div className="item-note" key={name}>
+                  <span className="item-note-name">{name}</span>
+                  <label className="item-note-field">
+                    <span>ยอด</span>
+                    <NumberInput
+                      label={`ยอด On top ${name}`}
+                      decimals={2}
+                      unit="บาท"
+                      value={d.amount}
+                      onChange={(amount) => setOntopDetail(name, { amount })}
+                    />
+                  </label>
+                  {isTradeIn(name) && (
+                    <label className="item-note-field">
+                      <span>เลข Trade-in (UTEC / COMASIA)</span>
+                      <input
+                        type="text"
+                        maxLength={64}
+                        autoComplete="off"
+                        value={d.tradeInRef ?? ''}
+                        onChange={(e) => setOntopDetail(name, { tradeInRef: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+      {/* Points earned and points burned use the same cards: one table, a row per card. D206: under it, each ticked card
+          takes its membership number (and, when burning, the points used), the same way each On top takes its amount. */}
       <fieldset>
         <legend>Points</legend>
         <table className="points-table">
@@ -1283,63 +1381,44 @@ export function SelectionEditor({
             ))}
           </tbody>
         </table>
-      </fieldset>
-      {/* SES-55 / D205: what the cashier and the paper show; all optional */}
-      <fieldset>
-        <legend>ยอดและเลขอ้างอิง (ไม่บังคับ)</legend>
-        <div className="reference-fields">
-          <label className="reference-field">
-            <span>ยอดที่ลูกค้าชำระ (บาท)</span>
-            <MoneyInput value={value.paidAmount ?? null} onChange={(paidAmount) => onChange({ ...value, paidAmount })} />
-          </label>
-          {value.ontop.length > 0 && (
-            <label className="reference-field">
-              <span>ยอด On top ({value.ontop.join(', ')}) (บาท)</span>
-              <MoneyInput value={value.ontopAmount ?? null} onChange={(ontopAmount) => onChange({ ...value, ontopAmount })} />
-            </label>
-          )}
-          <label className="reference-field">
-            <span>เลขอ้างอิง Trade-in (UTEC / COMASIA)</span>
-            <input
-              type="text"
-              maxLength={64}
-              value={value.tradeInRef ?? ''}
-              onChange={(e) => onChange({ ...value, tradeInRef: e.target.value })}
-            />
-          </label>
-          {(value.points.length > 0 || value.burnPoints.length > 0) && (
-            <>
-              <label className="reference-field">
-                <span>เบอร์สมาชิก (M-Guard / The 1 ที่ใช้สะสม)</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={32}
-                  value={value.memberNo ?? ''}
-                  onChange={(e) => onChange({ ...value, memberNo: e.target.value })}
-                />
-              </label>
-              {value.burnPoints.length > 0 && (
-                <label className="reference-field">
-                  <span>แต้มที่ใช้ (Burn)</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={1}
-                    value={value.burnedPoints ?? ''}
-                    onChange={(e) =>
-                      onChange({
-                        ...value,
-                        burnedPoints: e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
-                      })
-                    }
-                  />
-                </label>
-              )}
-            </>
-          )}
-        </div>
+        {points.some((card) => value.points.includes(card) || value.burnPoints.includes(card)) && (
+          <div className="item-notes">
+            {points
+              .filter((card) => value.points.includes(card) || value.burnPoints.includes(card))
+              .map((card) => {
+                const d = pointDetail(card);
+                return (
+                  <div className="item-note" key={card}>
+                    <span className="item-note-name">{card}</span>
+                    <label className="item-note-field">
+                      <span>เบอร์สมาชิก</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={32}
+                        autoComplete="off"
+                        aria-label={`เบอร์สมาชิก ${card}`}
+                        value={d.memberNo ?? ''}
+                        onChange={(e) => setPointDetail(card, { memberNo: e.target.value })}
+                      />
+                    </label>
+                    {value.burnPoints.includes(card) && (
+                      <label className="item-note-field">
+                        <span>แต้มที่ใช้</span>
+                        <NumberInput
+                          label={`แต้มที่ใช้ ${card}`}
+                          decimals={0}
+                          unit="แต้ม"
+                          value={d.burned}
+                          onChange={(burned) => setPointDetail(card, { burned })}
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
       </fieldset>
       <fieldset>
         <legend>
@@ -1354,6 +1433,17 @@ export function SelectionEditor({
             {renderPaymentChoices(otherPayments)}
           </>
         )}
+        {/* SES-55 / D205: what the customer pays, next to how they pay it (reference for the cashier, not the bill) */}
+        <label className="item-note-field paid-amount-field">
+          <span>ยอดที่ลูกค้าชำระ</span>
+          <NumberInput
+            label="ยอดที่ลูกค้าชำระ"
+            decimals={2}
+            unit="บาท"
+            value={value.paidAmount}
+            onChange={(paidAmount) => onChange({ ...value, paidAmount })}
+          />
+        </label>
 
         {/* D127: Modal for Full Credit Card & 0% Credit Card */}
         {cardModalMethod && (() => {

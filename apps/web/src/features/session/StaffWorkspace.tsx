@@ -15,7 +15,8 @@ import {
   Tag,
   RefreshCw,
 } from 'lucide-react';
-import { Button, Notice, Panel } from '../../components/ui';
+import { Button, Notice, Panel, VoiceToggle } from '../../components/ui';
+import { printAlertPhrase, useVoiceAlert } from '../../utils/stockVoiceAlert';
 import { PhoneInput } from '../../components/PhoneInput';
 import { formatDisplayPhone } from '../../utils/phone';
 import {
@@ -130,6 +131,20 @@ export function StaffWorkspace({
   // Filter staff's branch sessions for today
   const branchSessions = sessions.filter(
     (s) => inBranchScope(s, allBranches, user.branchCode) && isTodaySession(s),
+  );
+
+  // SES-64: the account at the counter with the printer (it has the STOCK role) hears every new order sent to stock from
+  // another device, until stock takes it, so its order sheet gets printed (stockVoiceAlert.ts)
+  const hearsPrintAlert = user.roles.includes('STOCK');
+  const printVoice = useVoiceAlert(
+    hearsPrintAlert
+      ? printAlertPhrase(
+          branchSessions
+            .filter((s) => s.state === 'STOCK_REQUESTED' && s.staffId !== user.staffId)
+            .map((s) => ({ queue: s.queue })),
+        )
+      : null,
+    'ses.printVoice',
   );
 
   const activeSession =
@@ -430,7 +445,8 @@ export function StaffWorkspace({
             </p>
           </div>
         </div>
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {hearsPrintAlert && <VoiceToggle on={printVoice.on} onToggle={printVoice.toggle} />}
           <Button
             onClick={() => {
               setActiveSessionRef(null);

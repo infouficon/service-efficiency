@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { STOCK_ALERT_INTERVAL_MS, stockAlertPhrase } from '../../utils/stockVoiceAlert';
+import { stockAlertPhrase, useVoiceAlert } from '../../utils/stockVoiceAlert';
 import {
   Package,
   Search,
@@ -15,7 +15,7 @@ import {
   Plane,
 } from 'lucide-react';
 import { BusyOverlay } from '../../components/BusyOverlay';
-import { Button, Notice, Panel } from '../../components/ui';
+import { Button, Notice, Panel, VoiceToggle } from '../../components/ui';
 import { FmpPushBanner } from '../admin/FmpPanel';
 import { Summary } from '../session/Summary';
 import { fmpAlert, fmpStatusText } from '../session/fmpStatusText';
@@ -154,43 +154,11 @@ export function StockWorkspace({
     (s) => needsStockAck(s) && inBranchScope(s, allBranches, user.branchCode),
   );
 
-  // Voice alert: orders still waiting for "start" are spoken every 10 s until taken. Browsers only allow speech after
-  // the person has touched the page, so the first tap anywhere unlocks speech; it is on by default and the button
-  // switches it off (the choice is kept on this device).
-  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ses.stockVoice') !== 'off');
-  useEffect(() => {
-    if (!('speechSynthesis' in window)) return;
-    const unlock = () => {
-      const silent = new SpeechSynthesisUtterance(' ');
-      silent.volume = 0;
-      window.speechSynthesis.speak(silent);
-    };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-    };
-  }, []);
-  const waitingKey = stockQueue
-    .filter((s) => s.state === 'STOCK_REQUESTED')
-    .map((s) => s.queue)
-    .join('|');
-  useEffect(() => {
-    const phrase = voiceOn && waitingKey ? stockAlertPhrase(waitingKey.split('|').map((queue) => ({ queue }))) : null;
-    if (!phrase || !('speechSynthesis' in window)) return;
-    const say = () => {
-      const u = new SpeechSynthesisUtterance(phrase);
-      u.lang = 'th-TH';
-      window.speechSynthesis.speak(u);
-    };
-    say();
-    const timer = window.setInterval(say, STOCK_ALERT_INTERVAL_MS);
-    return () => {
-      window.clearInterval(timer);
-      window.speechSynthesis.cancel();
-    };
-  }, [voiceOn, waitingKey]);
+  // SES-54: orders still waiting for "start" are spoken every 10 s until taken (stockVoiceAlert.ts)
+  const voice = useVoiceAlert(
+    stockAlertPhrase(stockQueue.filter((s) => s.state === 'STOCK_REQUESTED').map((s) => ({ queue: s.queue }))),
+    'ses.stockVoice',
+  );
 
   // on a phone the queue and the order take turns: an opened order starts at the top (its "back" button and banners)
   useEffect(() => {
@@ -468,23 +436,7 @@ export function StockWorkspace({
           data-mobile-detail={mobileShowDetail && selectedSession ? 'true' : 'false'}
         >
           <div className="stock-queue-column">
-            <button
-              className="tab-btn"
-              aria-pressed={voiceOn}
-              onClick={() => {
-                const next = !voiceOn;
-                setVoiceOn(next);
-                localStorage.setItem('ses.stockVoice', next ? 'on' : 'off');
-                // The tap is the user gesture browsers require before they let a page speak: say something now to unlock it.
-                if (next && 'speechSynthesis' in window) {
-                  const hello = new SpeechSynthesisUtterance('เปิดเสียงแจ้งเตือนแล้ว');
-                  hello.lang = 'th-TH';
-                  window.speechSynthesis.speak(hello);
-                }
-              }}
-            >
-              {voiceOn ? '🔊 เสียงแจ้งเตือน: เปิด' : '🔇 เสียงแจ้งเตือน: ปิด'}
-            </button>
+            <VoiceToggle on={voice.on} onToggle={voice.toggle} />
             <div className="queue-filter-tabs">
               <button
                 className={`tab-btn ${filter === 'ALL' ? 'active' : ''}`}

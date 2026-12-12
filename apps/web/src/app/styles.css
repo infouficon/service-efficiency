@@ -2427,6 +2427,11 @@ input[aria-invalid='true'] {
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
 }
+.voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .tab-btn {
   background: none;
   border: 0;
@@ -6081,15 +6086,60 @@ input[aria-invalid='true'] {
   accent-color: #0abab5;
 }
 
-/* SES-55: optional reference inputs (trade-in number, membership number, burned points) */
-.reference-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-.reference-field {
+/* SES-55 / D206: notes kept per item (amount and trade-in number per On top, membership number and points per card),
+   sitting right under the choice they belong to */
+.item-notes {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 14px;
+  margin-top: 12px;
+}
+.item-note {
+  display: grid;
+  grid-template-columns: 88px repeat(2, minmax(0, 240px));
+  align-items: end;
+  gap: 4px 16px;
+}
+.item-note-name {
+  padding-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.item-note-field {
+  min-width: 0;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  /* the name becomes a small heading over its fields, which share the width */
+  .item-note {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 8px;
+  }
+  .item-note-name {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+}
+.paid-amount-field {
+  max-width: 240px;
+  margin-top: 16px;
+}
+.number-input {
+  position: relative;
+  display: block;
+}
+.number-input input:not([type='checkbox']) {
+  padding-right: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.number-input-unit {
+  position: absolute;
+  top: calc(50% + 2px);
+  right: 12px;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--text-muted);
+  pointer-events: none;
 }

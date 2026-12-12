@@ -4,6 +4,7 @@ import { formatQueue } from '../queue/queue.service';
 import { toOutboundCustomerPhone } from '../common/phone.util';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { ReceiptTypeValue } from './dto';
+import { cleanOntopDetails, cleanPointDetails, referenceNote } from './reference-details';
 
 /** The parts of a session the outside world is told about (the U•POS door and the FileMaker push, D60 / D88). */
 export interface OrderViewSource {
@@ -25,10 +26,8 @@ export interface OrderViewSource {
   taxInvoice?: boolean | null;
   receiptType?: ReceiptTypeValue | null;
   paidAmount?: { toString(): string } | number | null;
-  ontopAmount?: { toString(): string } | number | null;
-  tradeInRef?: string | null;
-  memberNo?: string | null;
-  burnedPoints?: number | null;
+  ontopDetails?: unknown;
+  pointDetails?: unknown;
 }
 
 /** D128 labels, as staff picked them; sent with the code so FileMaker can show or map either (D129). */
@@ -105,12 +104,10 @@ export function orderView(s: OrderViewSource, paymentTypes: PaymentTypes) {
     ontop: s.ontop.map((o) => o.name),
     points: s.points.map((p) => p.name),
     burnPoints: s.burnPoints.map((b) => b.name),
-    // SES-55: what STAFF noted for the cashier (amounts in baht, references); none of it is required, and U•POS keeps keying its own details
-    paidAmount: s.paidAmount == null ? null : Number(s.paidAmount),
-    ontopAmount: s.ontopAmount == null ? null : Number(s.ontopAmount),
-    tradeInRef: s.tradeInRef ?? null,
-    memberNo: s.memberNo ?? null,
-    burnedPoints: s.burnedPoints ?? null,
+    // SES-55 / D206: what STAFF noted for the cashier (amounts in baht, references), per On top and per points card; none of
+    // it is required and U•POS / FileMaker keep keying the real bill. `referenceNote` is the same in one line of Thai
+    // (FileMaker appends it to the held bill's note).
+    ...referenceView(s),
     posBillNo: s.posBillNo,
     vatRefund: Boolean(s.vatRefund),
     taxInvoice:
@@ -120,4 +117,12 @@ export function orderView(s: OrderViewSource, paymentTypes: PaymentTypes) {
     receiptType: s.receiptType ?? null,
     receiptTypeLabel: s.receiptType ? RECEIPT_TYPE_LABELS[s.receiptType] : null,
   };
+}
+
+/** SES-55 / D206: the noted amounts and references of an order, cleaned against what is still picked (reference-details.ts). */
+function referenceView(s: OrderViewSource) {
+  const paidAmount = s.paidAmount == null ? null : Number(s.paidAmount);
+  const ontopDetails = cleanOntopDetails(s.ontopDetails, s.ontop.map((o) => o.name));
+  const pointDetails = cleanPointDetails(s.pointDetails, s.points.map((p) => p.name), s.burnPoints.map((b) => b.name));
+  return { paidAmount, ontopDetails, pointDetails, referenceNote: referenceNote(paidAmount, ontopDetails, pointDetails) || null };
 }

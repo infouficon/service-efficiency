@@ -40,6 +40,10 @@ it never creates a second record (D96).
   "ontop": ["AIS"],
   "points": ["MCard"],
   "burnPoints": [],
+  "paidAmount": 45900,
+  "ontopDetails": [{ "name": "AIS", "amount": 2000, "tradeInRef": null }],
+  "pointDetails": [{ "card": "MCard", "memberNo": "0812345678", "burned": null }],
+  "referenceNote": "ยอดชำระ 45,900 · AIS 2,000 · MCard สมาชิก 0812345678",
   "posBillNo": null,
   "vatRefund": false,
   "taxInvoice": true,
@@ -54,6 +58,10 @@ it never creates a second record (D96).
   (`TAX_CORPORATE` / `TAX_INDIVIDUAL` / `SIMPLIFIED`, null before D128) comes with its Thai `receiptTypeLabel`. `ses` v4.2 appends the
   labels to the draft's note and can write mapped values into FileMaker fields (`$RECEIPT_FIELD` / `$CARD_FIELD` / `$INSTALLMENT_FIELD`).
   `payments` and `paymentTypes` are unchanged.
+
+- **Amounts and references (D206):** `paidAmount`, `ontopDetails`, `pointDetails` as at the U•POS door, and `referenceNote` = the same in one line of
+  Thai (`null` when nothing was noted). `ses` v5.2 appends `referenceNote` to the held bill's note (`$NOTE_FIELD`, the Comment), see
+  [fmp-scripts/README.md](fmp-scripts/README.md); FileMaker fields are not written.
 
 - **Accessories (D97):** `accessories` is always `[]` in the FileMaker message (the `ses` script refuses any; the shop adds them in
   FileMaker by hand); what the customer picked is under `accessoriesForCashier` for information. The U•POS door still lists them.

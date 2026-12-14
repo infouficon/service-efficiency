@@ -15,7 +15,8 @@ import {
   Tag,
   RefreshCw,
 } from 'lucide-react';
-import { Button, Notice, Panel } from '../../components/ui';
+import { Button, Notice, Panel, VoiceToggle } from '../../components/ui';
+import { printAlertPhrase, useVoiceAlert } from '../../utils/stockVoiceAlert';
 import { PhoneInput } from '../../components/PhoneInput';
 import { formatDisplayPhone } from '../../utils/phone';
 import {
@@ -58,8 +59,12 @@ import {
   returnToStockApi,
   updateSelectionApi,
 } from '../../services/sessionApi';
+import { createLatestSaves } from '../../utils/latestSaves';
 
 const previewTime = () => new Date().toISOString();
+
+/** D207: how long typing in the selection must pause before it is saved (one save per pause, not per key). */
+const SELECTION_SAVE_DELAY_MS = 500;
 
 /** F11: cancelled for a change (model, colour, capacity, wrong product) and not bought again yet. The server checks it too. */
 const canRebuy = (s: MockSession) =>
@@ -130,6 +135,20 @@ export function StaffWorkspace({
   // Filter staff's branch sessions for today
   const branchSessions = sessions.filter(
     (s) => inBranchScope(s, allBranches, user.branchCode) && isTodaySession(s),
+  );
+
+  // SES-64: the account at the counter with the printer (it has the STOCK role) hears every new order sent to stock from
+  // another device, until stock takes it, so its order sheet gets printed (stockVoiceAlert.ts)
+  const hearsPrintAlert = user.roles.includes('STOCK');
+  const printVoice = useVoiceAlert(
+    hearsPrintAlert
+      ? printAlertPhrase(
+          branchSessions
+            .filter((s) => s.state === 'STOCK_REQUESTED' && s.staffId !== user.staffId)
+            .map((s) => ({ queue: s.queue })),
+        )
+      : null,
+    'ses.printVoice',
   );
 
   const activeSession =
@@ -216,6 +235,7 @@ export function StaffWorkspace({
     setBusy(true);
     setError('');
     try {
+      await flushSelectionSave(activeSession.id);
       if (action === 'startSelection' && activeSession.id) {
         const phoneToSave = phoneDrafts[activeSession.reference] ?? activeSession.phone ?? '';
         await updateSelectionApi(activeSession.id, activeSession.selection, phoneToSave);
@@ -271,6 +291,7 @@ export function StaffWorkspace({
     try {
       let updated: MockSession;
       if (activeSession.id) {
+        await flushSelectionSave(activeSession.id); // D207: the server confirms (and prints) what it has saved
         updated = await confirmPurchaseApi(activeSession.id);
         onUpdateSession(updated);
       } else {
@@ -373,21 +394,29 @@ export function StaffWorkspace({
     setChangingItemSession(null);
   };
 
-  const handleUpdateSelection = async (selection: Selection) => {
+  // D207: the selection is saved once typing pauses, one save at a time, newest value wins (see latestSaves)
+  const [selectionSaves] = useState(() => createLatestSaves(SELECTION_SAVE_DELAY_MS));
+  const flushSelectionSave = (sessionId: string | undefined) =>
+    sessionId ? selectionSaves.flush(sessionId) : Promise.resolve();
+  // a page closed, reloaded or put in the background right after typing still saves the last keys
+  useEffect(() => {
+    const sendAll = () => selectionSaves.sendAll();
+    const onHide = () => document.visibilityState === 'hidden' && sendAll();
+    window.addEventListener('pagehide', sendAll);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', sendAll);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [selectionSaves]);
+
+  const handleUpdateSelection = (selection: Selection) => {
     if (!activeSession) return;
     onUpdateSession({ ...activeSession, selection });
-    if (activeSession.id) {
-      try {
-        const updated = await updateSelectionApi(
-          activeSession.id,
-          selection,
-          activeSession.phone,
-        );
-        onUpdateSession(updated);
-      } catch {
-        // Keep optimistic update
-      }
-    }
+    const sessionId = activeSession.id;
+    if (!sessionId) return;
+    const phone = activeSession.phone;
+    selectionSaves.edit(sessionId, () => updateSelectionApi(sessionId, selection, phone), onUpdateSession);
   };
 
   const handleUpdatePhone = async (cleanPhone: string, isValid: boolean) => {
@@ -430,7 +459,8 @@ export function StaffWorkspace({
             </p>
           </div>
         </div>
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {hearsPrintAlert && <VoiceToggle on={printVoice.on} onToggle={printVoice.toggle} />}
           <Button
             onClick={() => {
               setActiveSessionRef(null);

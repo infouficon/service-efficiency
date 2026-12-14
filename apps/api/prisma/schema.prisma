@@ -483,9 +483,14 @@ model CustomerSession {
   // D146: discount type and customer acquisition source
   discountType    DiscountType?
   customerSource  CustomerSource?
-  // SES-55 / D205: what the customer pays and the on-top amount (baht), the trade-in contract number, and the membership
-  // card number with the points burned (M-Guard / The 1). Optional, noted by STAFF; the cashier still keys the details in U•POS.
+  // SES-55 / D205: what the customer pays (baht). Optional, noted by STAFF; the cashier still keys the bill in U•POS.
   paidAmount      Decimal?      @db.Decimal(12, 2)
+  // D206: per item: `ontopDetails` = [{name, amount, tradeInRef}] for each On top picked, `pointDetails` =
+  // [{card, memberNo, burned}] for each points card (sessions/reference-details.ts).
+  ontopDetails    Json?
+  pointDetails    Json?
+  // D205 single boxes, replaced by the two lists above (the migration copied them in). Never written any more; drop
+  // them once no page from before 1.0.21 is open.
   ontopAmount     Decimal?      @db.Decimal(12, 2)
   tradeInRef      String?       @db.VarChar(64)
   memberNo        String?       @db.VarChar(32)

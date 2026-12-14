@@ -59,8 +59,12 @@ import {
   returnToStockApi,
   updateSelectionApi,
 } from '../../services/sessionApi';
+import { createLatestSaves } from '../../utils/latestSaves';
 
 const previewTime = () => new Date().toISOString();
+
+/** D207: how long typing in the selection must pause before it is saved (one save per pause, not per key). */
+const SELECTION_SAVE_DELAY_MS = 500;
 
 /** F11: cancelled for a change (model, colour, capacity, wrong product) and not bought again yet. The server checks it too. */
 const canRebuy = (s: MockSession) =>
@@ -231,6 +235,7 @@ export function StaffWorkspace({
     setBusy(true);
     setError('');
     try {
+      await flushSelectionSave(activeSession.id);
       if (action === 'startSelection' && activeSession.id) {
         const phoneToSave = phoneDrafts[activeSession.reference] ?? activeSession.phone ?? '';
         await updateSelectionApi(activeSession.id, activeSession.selection, phoneToSave);
@@ -286,6 +291,7 @@ export function StaffWorkspace({
     try {
       let updated: MockSession;
       if (activeSession.id) {
+        await flushSelectionSave(activeSession.id); // D207: the server confirms (and prints) what it has saved
         updated = await confirmPurchaseApi(activeSession.id);
         onUpdateSession(updated);
       } else {
@@ -388,21 +394,18 @@ export function StaffWorkspace({
     setChangingItemSession(null);
   };
 
-  const handleUpdateSelection = async (selection: Selection) => {
+  // D207: the selection is saved once typing pauses, one save at a time, newest value wins (see latestSaves)
+  const [selectionSaves] = useState(() => createLatestSaves(SELECTION_SAVE_DELAY_MS));
+  const flushSelectionSave = (sessionId: string | undefined) =>
+    sessionId ? selectionSaves.flush(sessionId) : Promise.resolve();
+
+  const handleUpdateSelection = (selection: Selection) => {
     if (!activeSession) return;
     onUpdateSession({ ...activeSession, selection });
-    if (activeSession.id) {
-      try {
-        const updated = await updateSelectionApi(
-          activeSession.id,
-          selection,
-          activeSession.phone,
-        );
-        onUpdateSession(updated);
-      } catch {
-        // Keep optimistic update
-      }
-    }
+    const sessionId = activeSession.id;
+    if (!sessionId) return;
+    const phone = activeSession.phone;
+    selectionSaves.edit(sessionId, () => updateSelectionApi(sessionId, selection, phone), onUpdateSession);
   };
 
   const handleUpdatePhone = async (cleanPhone: string, isValid: boolean) => {

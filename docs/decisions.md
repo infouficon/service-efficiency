@@ -2691,3 +2691,14 @@ numbers hard to type, and FileMaker did not see them. He chose (2026-12-12):
    another account ("ออเดอร์ A 0 1 2 รอพิมพ์ใบออเดอร์", several = counted) every 10 s until stock takes it; SES keeps no "printed" mark, so taking the order is what stops
    it. On by default, switch kept per device (`ses.printVoice`). Shares the voice code with the stock page (`utils/stockVoiceAlert.ts`), whose button now uses drawn icons.
 
+
+## D207 — Typing in the order form is saved once it pauses, newest value wins (2026-12-14)
+
+On 2026-12-14 the owner filmed the D205 boxes on a phone: typed `4900`, the box fell back to `49`; a membership number and a trade-in number jumped back and forth
+while typing. Cause: the staff page saved the whole selection on every key (`PATCH /sessions/:id/selection`) and put each reply on screen; replies came back out of
+order, so an older one wrote over what had already been typed, and parallel saves could leave the older value in the database too (what the order confirms and prints).
+Every box of the selection was exposed; the D205 text boxes made it show.
+
+Now (`apps/web/src/utils/latestSaves.ts`, used by `StaffWorkspace`): the screen changes at once as before; the save waits until typing pauses for 0.5 s and sends only
+the newest selection; saves of one order go one at a time; a reply is put on screen only when nothing was typed since. Moving to the next step or confirming first sends
+a waiting save and waits for it, so the server confirms and prints what was typed.

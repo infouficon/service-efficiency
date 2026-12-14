@@ -1775,7 +1775,7 @@ export class WarroomSyncService
         data: {
           modelId: mid,
           name: item.skuName,
-          color: item.color,
+          ...(sku.colorOverride ? {} : { color: item.color }), // D208: a colour set by ADMIN stays when the part moves too
           storage: item.storage,
           memory: item.memory,
           attributes: item.attributes ? (item.attributes as Prisma.InputJsonValue) : Prisma.JsonNull,

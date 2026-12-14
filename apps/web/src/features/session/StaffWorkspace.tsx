@@ -398,6 +398,17 @@ export function StaffWorkspace({
   const [selectionSaves] = useState(() => createLatestSaves(SELECTION_SAVE_DELAY_MS));
   const flushSelectionSave = (sessionId: string | undefined) =>
     sessionId ? selectionSaves.flush(sessionId) : Promise.resolve();
+  // a page closed, reloaded or put in the background right after typing still saves the last keys
+  useEffect(() => {
+    const sendAll = () => selectionSaves.sendAll();
+    const onHide = () => document.visibilityState === 'hidden' && sendAll();
+    window.addEventListener('pagehide', sendAll);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', sendAll);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [selectionSaves]);
 
   const handleUpdateSelection = (selection: Selection) => {
     if (!activeSession) return;

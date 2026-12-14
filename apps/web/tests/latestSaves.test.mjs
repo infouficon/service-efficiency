@@ -51,14 +51,42 @@ test('flush sends a waiting save at once (a step pressed right after typing) and
   assert.deepEqual(shown, ['THuf2601728']);
 });
 
+test('confirm right after a failed save sends it again; if it still fails, the step stops with the error', async () => {
+  const saves = createLatestSaves(5);
+  const shown = [];
+  let tries = 0;
+  const flaky = (failures) => () => (++tries <= failures ? Promise.reject(new Error('offline')) : Promise.resolve('4900'));
+  saves.edit('s1', flaky(1), (r) => shown.push(r));
+  await wait(15); // sent, failed
+  await saves.flush('s1'); // sent again, saved
+  assert.equal(tries, 2);
+  assert.deepEqual(shown, ['4900']);
+
+  tries = 0;
+  saves.edit('s1', flaky(5), (r) => shown.push(r));
+  await assert.rejects(saves.flush('s1'), /offline/);
+  await assert.rejects(saves.flush('s1'), /offline/, 'each step tries once more, and says so when it fails');
+  assert.equal(tries, 2);
+});
+
 test('a failed save does not block the next one; other orders are separate', async () => {
   const saves = createLatestSaves(5);
   const shown = [];
   saves.edit('s1', () => Promise.reject(new Error('offline')), (r) => shown.push(r));
-  await saves.flush('s1');
+  await wait(15);
   saves.edit('s1', () => Promise.resolve('again'), (r) => shown.push(r));
   saves.edit('s2', () => Promise.resolve('other order'), (r) => shown.push(r));
   await Promise.all([saves.flush('s1'), saves.flush('s2')]);
   assert.deepEqual(shown.sort(), ['again', 'other order']);
   await saves.flush('unknown');
+});
+
+test('hiding or closing the page sends every waiting save at once', async () => {
+  const saves = createLatestSaves(10_000);
+  const sent = [];
+  saves.edit('s1', () => (sent.push('s1'), Promise.resolve()), () => {});
+  saves.edit('s2', () => (sent.push('s2'), Promise.resolve()), () => {});
+  saves.sendAll();
+  await Promise.all([saves.flush('s1'), saves.flush('s2')]);
+  assert.deepEqual(sent.sort(), ['s1', 's2']);
 });

@@ -2701,4 +2701,5 @@ Every box of the selection was exposed; the D205 text boxes made it show.
 
 Now (`apps/web/src/utils/latestSaves.ts`, used by `StaffWorkspace`): the screen changes at once as before; the save waits until typing pauses for 0.5 s and sends only
 the newest selection; saves of one order go one at a time; a reply is put on screen only when nothing was typed since. Moving to the next step or confirming first sends
-a waiting save and waits for it, so the server confirms and prints what was typed.
+a waiting save and waits for it, so the server confirms and prints what was typed; when that save fails it is tried once more and, failing again, the
+step stops with the error instead of confirming the older value. Hiding or closing the page sends a waiting save at once.

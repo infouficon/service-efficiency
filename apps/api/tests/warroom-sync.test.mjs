@@ -231,7 +231,7 @@ test('catalog: Mac variants share one model, with RAM and capacity of their own;
 });
 
 test('iPad specifications: connectivity parsed (Wi-Fi vs Cellular), model name stripped, single merged model (D142)', () => {
-  assert.equal(wr.CATALOG_RULES_VERSION, 11);
+  assert.equal(wr.CATALOG_RULES_VERSION, 12);
   assert.equal(wr.connectivityOf('iPad Air 11 M3 Wi-Fi 256GB'), 'Wi-Fi');
   assert.equal(wr.connectivityOf('iPad Air 11 M3 Wi-Fi + Cellular 256GB'), 'Wi-Fi + Cellular');
   assert.equal(wr.connectivityOf('iPad Pro 13 WiFi 1TB'), 'Wi-Fi');
@@ -293,6 +293,16 @@ test('Watch specifications: canonical series model, case material, color, size, 
 
   assert.equal(wr.watchColorOf('Space Grey Aluminium Case Navy Blue SB - S/M'), 'Space Grey');
   assert.equal(wr.watchColorOf('Jet Black Aluminium Case with Black Sport Band - M/L'), 'Jet Black');
+  // D208: Series 12 names as warroom has them (SES-57)
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 46mm Dark Bronze Aluminium Case Olive SB - M/L'), 'Dark Bronze');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 46mm Dark Bronze Alu Case Dark Bronze Milanese L -'), 'Dark Bronze');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS + Cell 46mm Night Blue Ceramic Case Navy Blue SB -'), 'Night Blue');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 42mm Light Gold Aluminium Case Sand SB - S/M'), 'Light Gold');
+  assert.equal(wr.watchColorOf('Watch S 12 GPS + Cell 46mm Radiant Gold Ti Case Radiant Gold MIL L - S'), 'Radiant Gold');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS + Cell 46mm Natural Ti Case Natural Milanese L - M'), 'Natural');
+  assert.equal(wr.caseMaterialOf('Watch Series 12 GPS + Cell 46mm Black Alu Case Black SB - M/L'), 'Aluminium');
+  assert.equal(wr.caseMaterialOf('Watch S 12 GPS + Cell 46mm Radiant Gold Ti Case Radiant Gold MIL L - S'), 'Titanium');
+  assert.equal(wr.caseMaterialOf('Watch Series 12 GPS 42mm Black Aluminium Case Black SB - S/M'), 'Aluminium');
 
   assert.equal(
     wr.watchBandOf('Watch Series 12 GPS 42mm Space Grey Aluminium Case Navy Blue SB - S/M) · 42mm · GPS'),

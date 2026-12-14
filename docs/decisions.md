@@ -2703,3 +2703,12 @@ Now (`apps/web/src/utils/latestSaves.ts`, used by `StaffWorkspace`): the screen 
 the newest selection; saves of one order go one at a time; a reply is put on screen only when nothing was typed since. Moving to the next step or confirming first sends
 a waiting save and waits for it, so the server confirms and prints what was typed; when that save fails it is tried once more and, failing again, the
 step stops with the error instead of confirming the older value. Hiding or closing the page sends a waiting save at once.
+
+## D208 — Apple Watch Series 12 colours and case materials read from the names (SES-57) (2026-12-14)
+
+The pilot (2026-12-09) reported Watch Series 12 colours missing, and FileMaker's log showed units scanned against the wrong colour. The catalog on 2026-12-14 had all
+26 Series 12 parts, GPS + Cell included, but 8 without a colour: `watchColorOf` did not know Dark Bronze (6) or Night Blue (2), so the staff could not pick them by
+colour. Light Gold (aluminium) and Radiant Gold (titanium) were both "Gold", and the GPS + Cell names shorten the case to "Alu Case" / "Ti Case", which `caseMaterialOf`
+did not read, so those parts had no material either. Now Light Gold, Radiant Gold, Dark Bronze and Night Blue are colours of their own, "Alu Case" is Aluminium and
+"Ti Case" is Titanium. `CATALOG_RULES_VERSION` 12 re-files the existing parts at the next warroom check after the deploy; a colour set by ADMIN stays. New colour names
+show a grey swatch until ADMIN gives them one (Admin → จัดการสีสินค้า).

@@ -465,10 +465,11 @@ export function caseMaterialOf(...texts: (string | null | undefined)[]): string 
   for (const t of texts) {
     const text = (t ?? '').trim();
     if (!text) continue;
-    if (/\btitanium\b/i.test(text) || /ไทเทเนียม/.test(text)) return 'Titanium';
+    // D208: the GPS + Cell names shorten the case to "Ti Case" / "Alu Case"
+    if (/\btitanium\b/i.test(text) || /\bti\s+case\b/i.test(text) || /ไทเทเนียม/.test(text)) return 'Titanium';
     if (/\bstainless\s*steel\b/i.test(text) || /สแตนเลส/.test(text)) return 'Stainless Steel';
     if (/\bceramic\b/i.test(text) || /เซรามิก/.test(text)) return 'Ceramic';
-    if (/\balumin(?:i)?um\b/i.test(text) || /อะลูมิเนียม/.test(text)) return 'Aluminium';
+    if (/\balumin(?:i)?um\b/i.test(text) || /\balu\s+case\b/i.test(text) || /อะลูมิเนียม/.test(text)) return 'Aluminium';
   }
   return null;
 }
@@ -482,6 +483,11 @@ export function watchColorOf(...texts: (string | null | undefined)[]): string | 
     { pattern: /\bspace\s*black\b/i, name: 'Space Black' },
     { pattern: /\bjet\s*black\b/i, name: 'Jet Black' },
     { pattern: /\brose\s*gold\b/i, name: 'Rose Gold' },
+    // D208 (Series 12): two golds of different cases, and colours the list did not know (those SKUs had no colour)
+    { pattern: /\blight\s*gold\b/i, name: 'Light Gold' },
+    { pattern: /\bradiant\s*gold\b/i, name: 'Radiant Gold' },
+    { pattern: /\bdark\s*bronze\b/i, name: 'Dark Bronze' },
+    { pattern: /\bnight\s*blue\b/i, name: 'Night Blue' },
     { pattern: /\bnatural\s*titanium\b/i, name: 'Natural Titanium' },
     { pattern: /\bblack\s*titanium\b/i, name: 'Black Titanium' },
     { pattern: /\bslate\s*titanium\b/i, name: 'Slate Titanium' },
@@ -1008,7 +1014,7 @@ export async function peekSnapshot(url: string): Promise<Peek> {
  * handled (and corrects, re-files and updates what the old rules made) without anybody pressing "ซิงก์ตอนนี้". Raise it
  * whenever `mapCategory`, `buildCatalog` or the helpers they use change what an item looks like.
  */
-export const CATALOG_RULES_VERSION = 11;
+export const CATALOG_RULES_VERSION = 12;
 
 /**
  * Short stable fingerprint of what stock_mv holds: a change that does not move max(snapshot_at) (units sold) still

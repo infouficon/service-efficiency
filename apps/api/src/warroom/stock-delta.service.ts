@@ -343,7 +343,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
   private readonly log = new Logger('StockDelta');
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
-  private pausedUntil = 0;
+  /** Cheap local pre-check only; the database row decides (two containers share it). */
   private lastStart = 0;
   /** Rows one window may hold before the delta gives up until the next snapshot (lowered in tests). */
   backlogCap = BACKLOG_CAP;
@@ -391,10 +391,10 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
 
   async tick(now = new Date()): Promise<void> {
     if (this.running || this.mode() === 'off' || !this.configured()) return;
-    if (now.getTime() < this.pausedUntil || now.getTime() - this.lastStart < this.minutes() * 60_000 - 5_000) return;
+    if (now.getTime() - this.lastStart < this.minutes() * 60_000 - 5_000) return;
     if (quietWindow(now, this.config.get<string>('SERIAL_CHECK_QUIET') ?? WARROOM_SLOTS)) return;
     try {
-      await this.runOnce(now);
+      await this.runOnce(now, true);
     } catch (error) {
       this.log.warn(`stock delta run failed: ${safeMessage(error)}`);
     }
@@ -405,19 +405,33 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
     if (!this.configured()) throw new BadRequestException('ยังไม่ได้ตั้ง WARROOM_DATABASE_URL / ERP_ODATA_* หรือ WARROOM_STOCK_MODE ปิดอยู่');
     const quiet = quietWindow(new Date(), this.config.get<string>('SERIAL_CHECK_QUIET') ?? WARROOM_SLOTS);
     if (quiet) throw new BadRequestException(`งดถาม FileMaker ช่วงที่ warroom ดึงข้อมูล (${quiet})`);
-    if (Date.now() < this.pausedUntil) throw new BadRequestException('FileMaker ตอบช้าหรือผิดพลาดรอบก่อน พัก 10 นาที');
+    const state = await this.prisma.erpStockDeltaState.findUnique({ where: { id: 1 }, select: { pausedUntil: true } });
+    if (state?.pausedUntil && state.pausedUntil > new Date())
+      throw new BadRequestException('FileMaker ตอบช้าหรือผิดพลาดรอบก่อน พัก 10 นาที');
     return this.runOnce();
   }
 
-  /** One run if no other container holds the lock. Returns null when it did not run. */
-  async runOnce(now = new Date()): Promise<DeltaSummary | null> {
+  /**
+   * One run if no container holds the lock and FileMaker is not in a pause after a failure; a scheduled run also only when the
+   * last run (in any container) started at least `STOCK_DELTA_MINUTES` ago. Returns null when it did not run.
+   */
+  async runOnce(now = new Date(), scheduled = false): Promise<DeltaSummary | null> {
     if (this.running) return null;
     this.running = true;
     this.lastStart = now.getTime();
     try {
       await this.prisma.erpStockDeltaState.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
       const claimed = await this.prisma.erpStockDeltaState.updateMany({
-        where: { id: 1, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
+        where: {
+          id: 1,
+          AND: [
+            { OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
+            { OR: [{ pausedUntil: null }, { pausedUntil: { lte: now } }] },
+            ...(scheduled
+              ? [{ OR: [{ lastRunAt: null }, { lastRunAt: { lte: new Date(now.getTime() - this.minutes() * 60_000 + 5_000) } }] }]
+              : []),
+          ],
+        },
         data: { lockedUntil: new Date(now.getTime() + LOCK_MS), lastRunAt: now },
       });
       if (claimed.count === 0) return null;
@@ -425,14 +439,20 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
         const summary = await this.run(now);
         await this.prisma.erpStockDeltaState.update({
           where: { id: 1 },
-          data: { lockedUntil: null, lastOkAt: new Date(), lastError: null, lastSummary: summary as unknown as Prisma.InputJsonValue },
+          data: {
+            lockedUntil: null,
+            pausedUntil: null,
+            lastOkAt: new Date(),
+            lastError: null,
+            lastSummary: summary as unknown as Prisma.InputJsonValue,
+          },
         });
         return summary;
       } catch (error) {
-        this.pausedUntil = Date.now() + PAUSE_MS;
+        // The pause is in the shared row, so no container asks FileMaker again for 10 minutes.
         await this.prisma.erpStockDeltaState.update({
           where: { id: 1 },
-          data: { lockedUntil: null, lastError: safeMessage(error) },
+          data: { lockedUntil: null, pausedUntil: new Date(Date.now() + PAUSE_MS), lastError: safeMessage(error) },
         });
         throw error;
       }
@@ -676,7 +696,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
       readUpTo: iso(state?.readUpTo),
       inUse: settled !== null,
       untrusted: state?.untrusted ?? null,
-      pausedUntil: this.pausedUntil > Date.now() ? new Date(this.pausedUntil).toISOString() : null,
+      pausedUntil: state?.pausedUntil && state.pausedUntil > new Date() ? state.pausedUntil.toISOString() : null,
       lastRunAt: iso(state?.lastRunAt),
       lastOkAt: iso(state?.lastOkAt),
       lastError: state?.lastError ?? null,

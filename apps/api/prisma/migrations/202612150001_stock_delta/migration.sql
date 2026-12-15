@@ -33,6 +33,7 @@ CREATE TABLE `ErpStockDeltaState` (
   `readUpTo` DATETIME(3) NULL,
   `untrusted` VARCHAR(255) NULL,
   `lockedUntil` DATETIME(3) NULL,
+  `pausedUntil` DATETIME(3) NULL,
   `lastRunAt` DATETIME(3) NULL,
   `lastOkAt` DATETIME(3) NULL,
   `lastError` TEXT NULL,

@@ -306,6 +306,20 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       await db.erpStockDeltaState.update({ where: { id: 1 }, data: { lockedUntil: null } });
     });
 
+    await t.test('two containers: a scheduled run waits for the interval since the last run anywhere; a failure pauses all', async () => {
+      const other = new delta.StockDeltaService(db, config);
+      other.baselineReader = service.baselineReader;
+      other.snapshotReader = service.snapshotReader;
+      const last = (await db.erpStockDeltaState.findUnique({ where: { id: 1 } })).lastRunAt;
+      assert.equal(await other.runOnce(new Date(last.getTime() + 60_000), true), null, 'only a minute since the last run');
+      const paused = new Date(last.getTime() + 3600_000);
+      await db.erpStockDeltaState.update({ where: { id: 1 }, data: { pausedUntil: paused } });
+      assert.equal(await other.runOnce(new Date(last.getTime() + 180_000), true), null, 'paused by the other container');
+      assert.equal(await other.runOnce(new Date(last.getTime() + 180_000)), null, 'a manual run respects the pause too');
+      assert.equal((await other.status()).pausedUntil, paused.toISOString());
+      await db.erpStockDeltaState.update({ where: { id: 1 }, data: { pausedUntil: null } });
+    });
+
     await t.test('a mass re-stamp stops the delta until the next snapshot, which starts it again', async () => {
       service.backlogCap = 1000;
       fullPages = true;

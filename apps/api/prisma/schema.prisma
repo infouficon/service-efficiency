@@ -667,6 +667,8 @@ model ErpStockDeltaState {
   readUpTo    DateTime? @db.DateTime(3)
   untrusted   String?   @db.VarChar(255)
   lockedUntil DateTime? @db.DateTime(3)
+  // set after a failed run: no container asks FileMaker before this
+  pausedUntil DateTime? @db.DateTime(3)
   lastRunAt   DateTime? @db.DateTime(3)
   lastOkAt    DateTime? @db.DateTime(3)
   lastError   String?   @db.Text

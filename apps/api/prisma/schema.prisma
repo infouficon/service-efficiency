@@ -647,6 +647,7 @@ model ErpStockUnit {
   billNo         String?   @db.VarChar(64)
   billStatus     String?   @db.VarChar(32)
   billModAt      DateTime? @db.DateTime(3)
+  billCreatedAt  DateTime? @db.DateTime(3)
   updatedAt      DateTime  @db.DateTime(3)
 
   @@index([updatedAt])

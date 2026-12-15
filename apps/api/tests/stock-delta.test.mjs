@@ -63,6 +63,7 @@ const unit = (sn, o = {}) => ({
   stockModAt: 'stock' in o ? o.stock : new Date('2026-12-15T06:00:00Z'),
   stockCreatedAt: 'created' in o ? o.created : new Date('2025-01-01T00:00:00Z'),
   billStatus: o.bill ?? null,
+  billCreatedAt: 'billCreated' in o ? o.billCreated : new Date('2026-12-15T06:30:00Z'),
 });
 const run = (units, baseline) =>
   delta.adjustments(units, new Map(baseline), branches, skuByPart, partByUpc, NEW_SINCE);
@@ -73,6 +74,13 @@ test('adjustments: sold on a complete bill even while FileMaker still says ready
   assert.deepEqual(flat(adj), { 'b1|s1': -1 });
   // seen only on the bill line, no stock row since the snapshot: still sold
   assert.deepEqual(flat(run([unit('A', { stock: null, status: null, bill: 'complete' })], [base('A', 'IS-A')])), { 'b1|s1': -1 });
+  // an old bill line FileMaker re-stamped (a sale from before the snapshot, unit still ready): not sold again
+  assert.deepEqual(flat(run([unit('A', { bill: 'complete', billCreated: new Date('2026-11-26T13:51:22Z') })], [base('A', 'IS-A')])), {});
+  assert.deepEqual(
+    flat(run([unit('A', { stock: null, status: null, bill: 'complete', billCreated: new Date('2026-12-09T02:49:57Z') })], [base('A', 'IS-A')])),
+    {},
+    'old bill line seen alone: nothing',
+  );
   // a bill line that is not complete, and no stock row: nothing known
   const none = run([unit('A', { stock: null, status: null, bill: 'cancel' })], [base('A', 'IS-A')]);
   assert.deepEqual(flat(none), {});
@@ -251,8 +259,10 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       stock('F', {}), // old row the snapshot lacks: sold before it
     ];
     billRows = [
-      { product_sn: sn('B'), invBill: 'B-1', invStatus: 'complete', _ModificationTimestamp: lit(after) },
-      { product_sn: sn('B'), invBill: 'B-1', invStatus: null, _ModificationTimestamp: lit(new Date(after.getTime() - 5000)) },
+      { product_sn: sn('B'), invBill: 'B-1', invStatus: 'complete', _ModificationTimestamp: lit(after), _CreationTimestamp: lit(after) },
+      { product_sn: sn('B'), invBill: 'B-1', invStatus: null, _ModificationTimestamp: lit(new Date(after.getTime() - 5000)), _CreationTimestamp: lit(after) },
+      // an old bill re-stamped tonight: its unit (A) is still ready
+      { product_sn: sn('A'), invBill: 'OLD-1', invStatus: 'complete', _ModificationTimestamp: lit(after), _CreationTimestamp: lit(new Date('2026-11-26T13:51:22Z')) },
     ];
 
     await t.test('waits while warroom holds a snapshot SES has not applied', async () => {

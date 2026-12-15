@@ -30,6 +30,16 @@ ERP (FileMaker) ──5×/day──▶ warroom Postgres: mart.stock_mv ──rea
 `erpAsOf` is `max(snapshot_at)` of `stock_mv`: the last time a stock row changed in warroom (unchanged rows are dropped as duplicates),
 so it can be somewhat older than the real pull; that errs on the safe side (see H-32).
 
+## Between snapshots: the stock delta (D209)
+
+`apps/api/src/warroom/stock-delta.service.ts`, tests `apps/api/tests/stock-delta.test.mjs`. Every `STOCK_DELTA_MINUTES` (2) SES reads the
+rows FileMaker changed since its last read in `ProductStore_detail` and `POS_front_sale_detail` (`_ModificationTimestamp` windows,
+literal `$`, 500 per page, one request at a time shared with the serial check), keeps each serial's newest state in `ErpStockUnit` and
+stores per branch and SKU the difference to the snapshot (`BranchInventory.erpDelta`, measured against `erpDeltaBase`). `STOCK_DELTA`:
+`off` / `shadow` (stored, not shown to staff) / `on` (`availableUnits` uses `erpReady + erpDelta` while it is fresh, see D209 for every
+rule). Status: `GET /api/admin/warroom-sync/delta`; run now: `POST /api/admin/warroom-sync/delta/run` (ADMIN). The state row
+`ErpStockDeltaState` (id 1) holds each feed's window, how far both are complete (`readUpTo`), the lock and the last run.
+
 ## Serial-number lookup (D93)
 
 `GET /api/admin/warroom-sync/serials?branch=IS-TM&part=MK2H4ZP/A` (ADMIN, read-only, ≤ 20 rows) shows what `mart.stock_current` holds per

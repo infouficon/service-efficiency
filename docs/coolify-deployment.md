@@ -84,6 +84,7 @@
 | `WARROOM_DATABASE_URL` | `postgres://<user>:<password>@<host ภายในของ DB warroom>:5432/Dashboard_NPI_Warroom` ใช้ role **อ่านอย่างเดียว** (ใส่ใน Coolify ไม่ใส่ใน git) container ของ SES ต้องต่อ host นี้ได้ |
 | `WARROOM_STOCK_MODE` | `off` / `shadow` (ค่าเริ่มต้น: เก็บเลข ERP ไว้ แต่หน้าจอพนักงานยังใช้สต็อกเดิม ไม่สร้างสินค้า) / `on` (สร้างสินค้า + ใช้เลข ERP) |
 | `WARROOM_SYNC_MINUTES` | เช็กทุกกี่นาทีว่ามี snapshot ใหม่ (ค่าเริ่มต้น 10; 0 = กดเองอย่างเดียว) warroom เองอัปเดตวันละ 5 รอบ |
+| `STOCK_DELTA` | D209: อ่านสต็อกที่เปลี่ยนระหว่าง snapshot ของ warroom จาก OData ของ U•POS (ทุก `STOCK_DELTA_MINUTES` นาที ค่าเริ่มต้น 2) · `off` (ค่าเริ่มต้น) / `shadow` = คำนวณเก็บไว้ แต่หน้าพนักงานยังใช้ snapshot / `on` = หน้าพนักงานใช้ snapshot + ที่เปลี่ยน · ต้องมี `ERP_ODATA_*` และ `WARROOM_DATABASE_URL` |
 
 ไม่ตั้ง `WARROOM_DATABASE_URL` = ปิดทั้งหมด รายละเอียดและขั้นตอนเปิดใช้: `docs/agents/warroom-products.md`
 

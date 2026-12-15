@@ -10,7 +10,7 @@ import { SettingsService } from '../settings/settings.service';
  * Warroom pulls the whole stock from the ERP at these Bangkok times (erp-integration.md); a FileMaker check stays off the ERP
  * around them. `SERIAL_CHECK_QUIET` overrides the list (comma separated HH:MM; empty = none).
  */
-const WARROOM_SLOTS = '12:15,15:15,18:15,21:15,23:45';
+export const WARROOM_SLOTS = '12:15,15:15,18:15,21:15,23:45';
 const QUIET_BEFORE_MIN = 5;
 const QUIET_AFTER_MIN = 30;
 /** One answer per serial is reused for a minute (a rescan, the FOUND panel reopening). */
@@ -21,6 +21,17 @@ const UAT_TIMEOUT_MS = 15_000;
 const PAUSE_MS = 10 * 60_000;
 /** D183: how many units of one model in one branch are listed (more than this: the list says so). */
 const UNITS_MAX = 200;
+
+/**
+ * One request at a time to the real FileMaker across SES: the serial check and the stock delta (D209) share this turn, so they
+ * never ask the server the shops sell on at the same moment.
+ */
+let productionTurn: Promise<unknown> = Promise.resolve();
+export function onProductionFmp<T>(work: () => Promise<T>): Promise<T> {
+  const next = productionTurn.then(work, work);
+  productionTurn = next.catch(() => undefined);
+  return next;
+}
 
 /** Where a serial is, as FileMaker sees it. */
 type Found = { branchCode: string | null; branchName: string | null; status: string; upc: string | null };
@@ -99,8 +110,8 @@ export class SerialCheckService {
   private readonly log = new Logger('SerialCheck');
   private readonly cache = new Map<string, { at: number; found: Found[]; asOf: string | null }>();
   private readonly unitsCache = new Map<string, { at: number; sns: string[]; more: boolean; asOf: string }>();
-  /** One queue per FileMaker: a slow test FileMaker never holds up a question to the real one. */
-  private readonly fmpQueue: Record<SerialTarget, Promise<unknown>> = { PRODUCTION: Promise.resolve(), UAT: Promise.resolve() };
+  /** The test FileMaker's own queue (the real one uses the SES-wide `onProductionFmp`): a slow test FileMaker never holds up the real one. */
+  private readonly fmpQueue: { UAT: Promise<unknown> } = { UAT: Promise.resolve() };
   /** The same question asked twice at once is sent once (both callers get its answer). */
   private readonly inflight = new Map<string, Promise<unknown[]>>();
   private readonly pausedUntil: Record<SerialTarget, number> = { PRODUCTION: 0, UAT: 0 };
@@ -348,8 +359,9 @@ export class SerialCheckService {
         throw error;
       }
     };
-    const next = this.fmpQueue[src.target].then(run, run);
-    this.fmpQueue[src.target] = next.catch(() => undefined);
+    // The real FileMaker: SES-wide turn (D209); the test one: this service's own queue.
+    const next = src.target === 'PRODUCTION' ? onProductionFmp(run) : this.fmpQueue.UAT.then(run, run);
+    if (src.target === 'UAT') this.fmpQueue.UAT = next.catch(() => undefined);
     this.inflight.set(key, next);
     void next.finally(() => this.inflight.delete(key)).catch(() => undefined);
     return next;

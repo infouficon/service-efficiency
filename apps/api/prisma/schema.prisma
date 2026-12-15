@@ -437,6 +437,10 @@ model BranchInventory {
   erpAsOf      DateTime? @db.DateTime(3)
   // D41 "reported missing / out of stock" at the branch: counts as 0 until a newer ERP snapshot
   outOfStockAt DateTime? @db.DateTime(3)
+  // D209: ready units to add to erpReady for what FileMaker changed since the snapshot (negative = sold / moved away), measured
+  // against the snapshot of `erpDeltaBase`; used only while that equals erpAsOf (and STOCK_DELTA=on)
+  erpDelta     Int?
+  erpDeltaBase DateTime? @db.DateTime(3)
   createdAt DateTime   @default(now()) @db.DateTime(3)
   updatedAt DateTime   @updatedAt @db.DateTime(3)
 
@@ -630,6 +634,47 @@ model SessionEvent {
 }
 
 // One row per ERP import run (D53/D54). `slot` makes a scheduled run claimable once per time slot across containers.
+// D209: a serial FileMaker changed since the warroom snapshot (stock row and/or bill line), as last seen by the stock delta.
+// Times are FileMaker's (Bangkok wall time read as such).
+model ErpStockUnit {
+  sn             String    @id @db.VarChar(64)
+  status         String?   @db.VarChar(32)
+  erpBranchId    Int?
+  upc            String?   @db.VarChar(64)
+  qty            Int?
+  stockModAt     DateTime? @db.DateTime(3)
+  stockCreatedAt DateTime? @db.DateTime(3)
+  billNo         String?   @db.VarChar(64)
+  billStatus     String?   @db.VarChar(32)
+  billModAt      DateTime? @db.DateTime(3)
+  updatedAt      DateTime  @db.DateTime(3)
+
+  @@index([updatedAt])
+}
+
+// D209: the one state row (id 1) of the stock delta: the window each feed reads next, how far both are complete, the lock.
+model ErpStockDeltaState {
+  id          Int       @id
+  baseAsOf    DateTime? @db.DateTime(3)
+  stockFrom   DateTime? @db.DateTime(3)
+  stockTo     DateTime? @db.DateTime(3)
+  stockSkip   Int       @default(0)
+  stockDone   DateTime? @db.DateTime(3)
+  billFrom    DateTime? @db.DateTime(3)
+  billTo      DateTime? @db.DateTime(3)
+  billSkip    Int       @default(0)
+  billDone    DateTime? @db.DateTime(3)
+  readUpTo    DateTime? @db.DateTime(3)
+  untrusted   String?   @db.VarChar(255)
+  lockedUntil DateTime? @db.DateTime(3)
+  // set after a failed run: no container asks FileMaker before this
+  pausedUntil DateTime? @db.DateTime(3)
+  lastRunAt   DateTime? @db.DateTime(3)
+  lastOkAt    DateTime? @db.DateTime(3)
+  lastError   String?   @db.Text
+  lastSummary Json?
+}
+
 model ErpSyncRun {
   id           String    @id @default(uuid()) @db.VarChar(36)
   kind         String    @db.VarChar(32)

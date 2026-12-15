@@ -52,6 +52,9 @@ The owner (โปเต้) cut this from 48 runs a day on 2026-09-24 to protect
 that the dashboard is stale from 23:45 until 12:15 next day. **At shop opening SES would see last night's stock.**
 `GET /api/dashboard/_meta` returns a data version; the README mentions `/api/freshness`.
 
+**Since D209 (2026-12-15)** SES also reads the changes between snapshots itself (a small `_ModificationTimestamp` delta of
+`ProductStore_detail` and `POS_front_sale_detail` every 2 minutes, see [warroom-products.md](warroom-products.md)); the snapshot stays the base.
+
 **The ERP is fragile; copy these rules** (measured in `docs/ODATA_FINDINGS.md` §5, §10): FileMaker queues requests, so
 parallel calls make everything slower, including the shops; filtered queries on big tables take 7–35 s; one request at a
 time; never `$orderby` without `$filter` on a large table. SES must not call the ERP per user action.

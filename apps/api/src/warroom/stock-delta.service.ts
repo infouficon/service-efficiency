@@ -56,7 +56,7 @@ const FEEDS = {
   },
   bill: {
     entity: 'POS_front_sale_detail',
-    select: 'product_sn,invBill,invStatus,_ModificationTimestamp',
+    select: 'product_sn,invBill,invStatus,_ModificationTimestamp,_CreationTimestamp',
   },
 } as const;
 type Feed = keyof typeof FEEDS;
@@ -113,6 +113,7 @@ export interface BillChange {
   billNo: string | null;
   billStatus: string | null;
   at: Date;
+  createdAt: Date | null;
 }
 
 export function stockChange(row: Record<string, unknown>): StockChange | null {
@@ -137,7 +138,13 @@ export function billChange(row: Record<string, unknown>): BillChange | null {
   const sn = serialOf(row.product_sn);
   const at = fmInstant(row._ModificationTimestamp);
   if (!sn || !at) return null;
-  return { sn, billNo: text(row.invBill)?.slice(0, 64) ?? null, billStatus: text(row.invStatus)?.slice(0, 32) ?? null, at };
+  return {
+    sn,
+    billNo: text(row.invBill)?.slice(0, 64) ?? null,
+    billStatus: text(row.invStatus)?.slice(0, 32) ?? null,
+    at,
+    createdAt: fmInstant(row._CreationTimestamp),
+  };
 }
 
 /** What SES keeps of a serial that changed since the snapshot. */
@@ -150,6 +157,7 @@ export interface UnitState {
   stockModAt: Date | null;
   stockCreatedAt: Date | null;
   billStatus: string | null;
+  billCreatedAt: Date | null;
 }
 /** The serial's row in `mart.stock_mv` (the snapshot), if it has one. */
 export interface BaselineUnit {
@@ -174,8 +182,6 @@ export interface Adjustments {
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
-/** Ready the way warroom counts it: it only pulls `status eq 'ready'` (and `transfer`), and a sold serial does not count. */
-const readyNow = (u: UnitState) => u.status === 'ready' && u.billStatus !== 'complete';
 
 /**
  * The per-branch, per-SKU difference between what FileMaker says now and what the snapshot counted, for the serials that
@@ -184,6 +190,9 @@ const readyNow = (u: UnitState) => u.status === 'ready' && u.billStatus !== 'com
  * A serial the snapshot does not have is added only when its stock row was created after `newSince` (a unit received since).
  * An older row missing from the snapshot is mostly a unit sold before it that FileMaker still calls `ready` (warroom drops
  * serials found on a complete bill): a re-stamp must not bring it back. A unit returned since waits for the next snapshot.
+ * Likewise a bill line sells its serial only when the line was created after `newSince`: FileMaker re-stamps old bill lines too
+ * (2026-12-16: a bill of 2026-11-26 and a "ค้างรับ" Shopee bill of 2026-12-09, both units still `ready` in FileMaker and counted
+ * by the snapshot), and an old sale is already in the snapshot either way.
  */
 export function adjustments(
   units: UnitState[],
@@ -202,6 +211,10 @@ export function adjustments(
   const byErpId = new Map<number, SesBranch>();
   for (const b of branches) if (b.erpBranchId !== null) byErpId.set(b.erpBranchId, b);
 
+  const soldSince = (u: UnitState) =>
+    u.billStatus === 'complete' && u.billCreatedAt !== null && u.billCreatedAt >= newSince;
+  // Ready the way warroom counts it: it only pulls `status eq 'ready'` (and `transfer`), and a sold serial does not count.
+  const readyNow = (u: UnitState) => u.status === 'ready' && !soldSince(u);
   const byKey = new Map<string, number>();
   const add = (branchId: string, skuId: string, n: number) => {
     const k = `${branchId}\u0000${skuId}`;
@@ -214,7 +227,7 @@ export function adjustments(
     const part = base?.partNo ?? (u.upc ? partByUpc.get(norm(u.upc)) : undefined);
     const skuId = part ? skuByPart.get(norm(part)) : undefined;
     // A serial seen only on a bill line, never as a stock row since the snapshot, and not sold: nothing is known.
-    const known = u.stockModAt !== null || u.billStatus === 'complete';
+    const known = u.stockModAt !== null || soldSince(u);
     if (!skuId || !known) {
       skipped += 1;
       continue;
@@ -229,7 +242,7 @@ export function adjustments(
     if (
       base &&
       u.stockModAt !== null &&
-      u.billStatus !== 'complete' &&
+      !soldSince(u) &&
       base.status !== null &&
       u.status === base.status &&
       u.qty === base.qty &&
@@ -548,6 +561,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
         stockModAt: true,
         stockCreatedAt: true,
         billStatus: true,
+        billCreatedAt: true,
       },
     });
     summary.units = units.length;
@@ -670,13 +684,14 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
   private async keepBill(changes: BillChange[]): Promise<void> {
     if (!changes.length) return;
     const at = new Date();
-    const values = changes.map((c) => Prisma.sql`(${c.sn}, ${c.billNo}, ${c.billStatus}, ${c.at}, ${at})`);
+    const values = changes.map((c) => Prisma.sql`(${c.sn}, ${c.billNo}, ${c.billStatus}, ${c.at}, ${c.createdAt}, ${at})`);
     await this.prisma.$executeRaw`
-      INSERT INTO ErpStockUnit (sn, billNo, billStatus, billModAt, updatedAt)
+      INSERT INTO ErpStockUnit (sn, billNo, billStatus, billModAt, billCreatedAt, updatedAt)
       VALUES ${Prisma.join(values)}
       ON DUPLICATE KEY UPDATE
         billNo = IF(billModAt IS NULL OR VALUES(billModAt) >= billModAt, VALUES(billNo), billNo),
         billStatus = IF(billModAt IS NULL OR VALUES(billModAt) >= billModAt, VALUES(billStatus), billStatus),
+        billCreatedAt = IF(billModAt IS NULL OR VALUES(billModAt) >= billModAt, VALUES(billCreatedAt), billCreatedAt),
         billModAt = IF(billModAt IS NULL OR VALUES(billModAt) >= billModAt, VALUES(billModAt), billModAt),
         updatedAt = VALUES(updatedAt)`;
   }

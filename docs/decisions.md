@@ -2729,7 +2729,9 @@ rows at 22:00-22:03). The three serials SES saw billed at 18:45, 19:53 and 20:59
    `ErpStockUnit`, and compares it with that serial's row in the snapshot (`mart.stock_mv`, one row per serial). The difference per
    branch and SKU is stored in `BranchInventory.erpDelta`, with the snapshot it was measured against (`erpDeltaBase`).
 2. **Rules that keep it equal to warroom's way of counting.** Ready = status exactly `ready` (warroom pulls `ready`/`transfer`) and the
-   serial is not on a `complete` bill line. A serial whose status, branch and quantity did not change adds nothing (bulk re-stamps). A
+   serial is not on a `complete` bill line created after the snapshot (FileMaker re-stamps old bill lines too: on 2026-12-16 a bill of
+   2026-11-26 and a "ค้างรับ" Shopee bill of 2026-12-09 came in with units still `ready` in FileMaker and in the snapshot; counting them
+   made 2 of 10 checked SKUs one short, fixed the same night by `202612160001`, which also restarts the delta from the snapshot). A serial whose status, branch and quantity did not change adds nothing (bulk re-stamps). A
    serial the snapshot lacks counts only when its stock row was created after the snapshot (a unit received); an older one is mostly a
    unit sold before the snapshot that FileMaker still calls `ready`. Rows without a serial, parts SES does not have and branches matched
    only by code are left to the snapshot. A unit returned or a bill cancelled since the snapshot waits for the next one (counts low).

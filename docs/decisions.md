@@ -2712,3 +2712,34 @@ colour. Light Gold (aluminium) and Radiant Gold (titanium) were both "Gold", and
 did not read, so those parts had no material either. Now Light Gold, Radiant Gold, Dark Bronze and Night Blue are colours of their own, "Alu Case" is Aluminium and
 "Ti Case" is Titanium. `CATALOG_RULES_VERSION` 12 re-files the existing parts at the next warroom check after the deploy; a colour set by ADMIN stays (now also when a part moves to another model, which used to overwrite it). New colour names
 show a grey swatch until ADMIN gives them one (Admin → จัดการสีสินค้า).
+
+## D209 — Stock between warroom snapshots: a delta read from the ERP's OData (2026-12-15)
+
+The owner asked (2026-12-15) whether stock can be realtime now that OData answers fast. Facts first: SES stock follows warroom's snapshots
+(5 pulls a day; on 2026-12-15 SES applied them at 12:42 and 15:22, the night before last at 23:52), so the shops open at 10:00 on last
+night's stock until about 12:40, and between snapshots only SES's own orders are taken off. `ProductStore_detail._ModificationTimestamp`,
+`POS_front_sale_detail._ModificationTimestamp`, `product_sn`, `invStatus` and `invBill` are indexed (prod design copy). A read-only probe
+the owner approved (22:10, shops closed): a 2-minute window took 2.9 s on a cold connection, a 15-minute one 0.28 s, the last 10 minutes
+0.32 s, one serial 0.06-0.10 s; every window was full (FileMaker re-stamps rows in bulk: 500+ `ready` rows at 14:00:47-48, 200+ `sold`
+rows at 22:00-22:03). The three serials SES saw billed at 18:45, 19:53 and 20:59 were `sold`, but their stock rows were last changed at
+22:03, so a sale may not show in `ProductStore_detail` until a batch late at night. The owner chose to build it reading both feeds.
+
+1. **What.** Every `STOCK_DELTA_MINUTES` (default 2) SES reads what changed since its last read in `ProductStore_detail` (serial,
+   status, branch, quantity, UPC, created) and `POS_front_sale_detail` (serial, bill, line status), keeps each serial's newest state in
+   `ErpStockUnit`, and compares it with that serial's row in the snapshot (`mart.stock_mv`, one row per serial). The difference per
+   branch and SKU is stored in `BranchInventory.erpDelta`, with the snapshot it was measured against (`erpDeltaBase`).
+2. **Rules that keep it equal to warroom's way of counting.** Ready = status exactly `ready` (warroom pulls `ready`/`transfer`) and the
+   serial is not on a `complete` bill line. A serial whose status, branch and quantity did not change adds nothing (bulk re-stamps). A
+   serial the snapshot lacks counts only when its stock row was created after the snapshot (a unit received); an older one is mostly a
+   unit sold before the snapshot that FileMaker still calls `ready`. Rows without a serial, parts SES does not have and branches matched
+   only by code are left to the snapshot. A unit returned or a bill cancelled since the snapshot waits for the next one (counts low).
+3. **Modes (`STOCK_DELTA`).** `off` (default), `shadow` (computed and stored, staff see the snapshot as before; ADMIN sees it at
+   `GET /api/admin/warroom-sync/delta`) and `on`: staff see `erpReady + erpDelta` while the delta was measured against the same snapshot,
+   was brought up to date in the last 15 minutes and is trusted; a session completed more than 5 minutes before the end of what was
+   read no longer holds a unit (its sale is in the delta). Otherwise staff see the snapshot alone, as before. Prod starts in `shadow`.
+4. **Load guards** (the shops sell on that server): one request at a time across SES (shared with the serial check), at most 6 pages of
+   500 per feed per run, 10 s, no retry, a 10-minute pause after a failure, nothing from 5 minutes before to 30 after warroom's pulls,
+   windows overlap by 5 minutes. A window with more than 20,000 rows (a mass re-stamp such as the ERP's database recovery of
+   2026-09-22) stops the delta until the next snapshot, which starts it again.
+5. **Not changed.** Warroom stays the base and the catalog source: new parts still appear with the next snapshot.
+

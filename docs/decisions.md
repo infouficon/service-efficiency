@@ -2769,3 +2769,26 @@ minute took 2.6 s with a new session, a page 0.25 s. The owner chose to skip the
    once both feeds are read to within 15 minutes, so slices being caught up are not shown to staff.
 5. **The morning of 2026-12-16.** Migration `202612160002` clears the stop the batch caused and puts the stock feed into slices from
    where it was (04:53) up to the deploy, so the delta comes back without waiting for the 12:40 snapshot.
+
+## D211 — Catalog colours: warroom's noise stripped, the name read when the field holds none (2026-12-16)
+
+The owner (2026-12-16): "ผมต้องให้ระบบตอนนี้จับสินค้าได้ครบ เช่นสีอะไรพวกนี้". On prod, 65 of the 215 Apple SKUs in stock had no colour or one
+with no swatch: warroom's `color` keeps the release period ("Blue (Early 2026)", 38 iPad SKUs), the region ("THA (Early 2021)"), the
+keyboard ("Silver - Eng") and the adapter ("Midnight 70W Adapter"); some hold only a capacity ("512GB SSD", which D145 turned into the
+colour "512GB") or a year ("(Late 2024)"); HomePod and some Mac/Watch parts have none although the name says it ("HomePod mini 2 -
+Midnight", "MacBook Air M4 13.6 SLV/…"). ADMIN had worked around it with swatches named "Blue (Early 2025)" and the like. The catalog
+sync had no unmapped parts; the categories switched off (Third Party Accy, HUAWEI, batteries) stay ADMIN's choice.
+
+1. **Strip** from the colour field: "(Early|Mid|Late YYYY)", "THA", "Eng"/"English"/"Thai" (keyboard), "70W Adapter"/"96W", invisible
+   characters. A field left without a letter is no colour (a capacity alone is no longer the colour).
+2. **Name fallback** for devices (not accessories) whose field holds no colour: Apple colour names, most specific first; for Macs only
+   the ERP codes SLV, SPG, STL, MDN, SB ("SB" is a sport band on a watch); Mac mini and Mac Studio are Silver. Watches keep D148/D208.
+3. **Mac sizes:** a Mac name without "Ram" ("Mac mini M4 …/16GB/512GB", "Mac Studio … 128GB 2TB") gives memory = first size, storage =
+   last; before, the storage was warroom's capacity, which is the RAM.
+4. **Parts out of stock** are not in the snapshot, so no run re-made them, and staff can still pick them while stock is unlimited
+   (D59). Each run in mode `on` now tidies the colour of ERP-made SKUs the snapshot lacks with the same rules, from the stored colour
+   and SKU name; a colour ADMIN set (`colorOverride`, D196) and accessories are left alone.
+5. **Swatches** added when missing (migration `202612160003`, approximate, ADMIN can change them): Red, Dark Bronze, Natural, Night
+   Blue, Radiant Gold, Black Titanium. The old workaround swatches ("Blue (Early 2025)" …) stay; nothing uses them after the next run.
+6. `CATALOG_RULES_VERSION` 12 → 13, so the next scheduled check re-makes the current snapshot with these rules.
+

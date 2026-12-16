@@ -83,6 +83,10 @@ A category is a row of `Category` (Admin → หมวดหมู่สิน�
 - Category from the ERP `product_cat` (fallback to `product_subcat` only if `product_cat` is empty), see *Categories* above.
 - Product = `product_subcat`, Model = `product_subsubcat` or the same name, SKU name = ERP product name without the "Apple <part>"
   prefix, colour and storage from warroom's parsed `color` / `capacity`. Only parts that some SES branch stocks are created.
+  D211: the colour loses the release period / region / keyboard / adapter warroom leaves in it ("Blue (Early 2026)", "Silver - Eng",
+  "Midnight 70W Adapter"); a device whose field holds no colour takes the one in its name (`nameColorOf`, Mac codes SLV/SPG/STL/MDN/SB,
+  Mac mini and Mac Studio = Silver); a Mac name without "Ram" gives memory and storage (`macSizesOf`); ERP-made SKUs the snapshot does
+  not hold are tidied by every run in mode `on` (`tidyAbsentColours`, never a colour ADMIN set, never accessories).
 - Existing hand-made products/models are reused by (category, name) and never renamed; SKUs are matched by part number; only
   `erpManaged` rows are updated; the sync never touches `active`. The sync never deletes anything (only the ADMIN clear action does, D73).
 - In mode `on`, `erpManaged` product/model/SKU names, codes, colours, storage and category are read-only in the admin UI and API

@@ -661,6 +661,11 @@ model ErpStockDeltaState {
   stockTo     DateTime? @db.DateTime(3)
   stockSkip   Int       @default(0)
   stockDone   DateTime? @db.DateTime(3)
+  // D210: after a stock window held an ERP batch re-stamp, slices of this width are read up to stockSliceUntil
+  stockSliceUntil DateTime? @db.DateTime(3)
+  stockSliceMs    Int?
+  // end of the last one-minute slice skipped as an ERP batch re-stamp: stock windows never start before it
+  stockSkippedTo  DateTime? @db.DateTime(3)
   billFrom    DateTime? @db.DateTime(3)
   billTo      DateTime? @db.DateTime(3)
   billSkip    Int       @default(0)

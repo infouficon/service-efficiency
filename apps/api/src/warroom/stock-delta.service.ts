@@ -24,8 +24,15 @@ import { peekSnapshot, safeMessage, warroomMode, withWarroom } from './warroom-s
  * Modes (`STOCK_DELTA`): `off` (default), `shadow` (computed and stored, what staff see does not change) and `on` (staff see
  * `erpReady + erpDelta`, see `availableUnits`). The snapshot stays the base: a new one is measured against again from scratch.
  * Guards like the serial check: one request at a time across SES (`onProductionFmp`), 10 s, no retry, a 10-minute pause after a
- * failure, nothing around warroom's pulls, and a window holding more than `BACKLOG_CAP` rows (a mass re-stamp such as the
+ * failure, nothing around warroom's pulls, and a bill window holding more than `BACKLOG_CAP` rows (a mass re-stamp such as the
  * ERP's database recovery of 2026-09-22) stops the delta until the next snapshot.
+ *
+ * D210: FileMaker re-stamps the whole stock table in a nightly batch (2026-12-16 05:02:21-05:03:02, about 108k rows), which
+ * stopped the delta for the morning. A stock window holding more than `SLICE_CAP` rows is now read again in time slices that
+ * narrow around the batch (one request first asks whether a slice holds more than the cap), and a one-minute slice still holding
+ * more is skipped. What the batch itself changed then waits for the next snapshot, as it would without the delta; sales still
+ * come from the bill lines. The bill feed is never skipped, because a session stops holding its unit once bills are read past
+ * it.
  */
 export type DeltaMode = 'off' | 'shadow' | 'on';
 
@@ -36,8 +43,15 @@ const OVERLAP_MS = 5 * 60_000;
 /** A first run (or a run after a new snapshot) starts this long before the snapshot time. */
 const BEFORE_SNAPSHOT_MS = 30 * 60_000;
 const PAGE = 500;
+/** Requests per feed per run (the question whether a slice is too full counts as one). */
 const PAGES_PER_RUN = 6;
 export const BACKLOG_CAP = 20_000;
+/** A stock window holding more rows than this is read in slices; a one-minute slice holding more is an ERP batch, skipped. */
+export const SLICE_CAP = 5_000;
+/** Slices start this wide, halve while they hold too many rows and double (up to the max) while they do not. */
+const SLICE_START_MS = 4 * 60_000;
+const SLICE_MIN_MS = 60_000;
+const SLICE_MAX_MS = 60 * 60_000;
 const TIMEOUT_MS = 10_000;
 const PAUSE_MS = 10 * 60_000;
 const LOCK_MS = 5 * 60_000;
@@ -84,9 +98,9 @@ export function fmInstant(value: unknown): Date | null {
 const encode = (v: string) =>
   encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%27/g, "'");
 
-export function windowQuery(feed: Feed, from: Date, to: Date, skip: number): string {
+export function windowQuery(feed: Feed, from: Date, to: Date, skip: number, top = PAGE): string {
   const filter = `_ModificationTimestamp ge ${fmLiteral(from)} and _ModificationTimestamp lt ${fmLiteral(to)}`;
-  return `$filter=${encode(filter)}&$select=${FEEDS[feed].select}&$top=${PAGE}${skip > 0 ? `&$skip=${skip}` : ''}`;
+  return `$filter=${encode(filter)}&$select=${FEEDS[feed].select}&$top=${top}${skip > 0 ? `&$skip=${skip}` : ''}`;
 }
 
 const text = (v: unknown): string | null => {
@@ -301,6 +315,8 @@ export interface FeedRun {
   ms: number;
   /** the window end read completely in this run, if one was */
   completedTo: string | null;
+  /** one-minute slices skipped in this run as an ERP batch re-stamp (stock only), `from/to` */
+  skippedSlices: string[];
 }
 export interface DeltaSummary {
   mode: DeltaMode;
@@ -331,6 +347,10 @@ export interface DeltaStatus {
   lastSummary: unknown;
   units: number;
   rowsAdjusted: number;
+  /** the stock feed is reading slices up to this time (after a window held an ERP batch re-stamp) */
+  slicingUntil: string | null;
+  /** end of the last one-minute slice skipped as an ERP batch re-stamp */
+  skippedTo: string | null;
 }
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -358,8 +378,10 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
   private running = false;
   /** Cheap local pre-check only; the database row decides (two containers share it). */
   private lastStart = 0;
-  /** Rows one window may hold before the delta gives up until the next snapshot (lowered in tests). */
+  /** Rows one bill window may hold before the delta gives up until the next snapshot (lowered in tests). */
   backlogCap = BACKLOG_CAP;
+  /** Rows a stock window or slice may hold before it is sliced or skipped (lowered in tests). */
+  sliceCap = SLICE_CAP;
   /** Replaced in tests: the snapshot rows of these serials. */
   baselineReader: (sns: string[]) => Promise<Map<string, BaselineUnit>> = (sns) =>
     readBaseline(this.warroomUrl() as string, sns);
@@ -476,7 +498,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
 
   private async run(now: Date): Promise<DeltaSummary> {
     const mode = this.mode();
-    const empty = (): FeedRun => ({ requests: 0, rows: 0, ms: 0, completedTo: null });
+    const empty = (): FeedRun => ({ requests: 0, rows: 0, ms: 0, completedTo: null, skippedSlices: [] });
     const summary: DeltaSummary = {
       mode,
       baseAsOf: null,
@@ -519,6 +541,9 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
                 stockTo: null,
                 stockSkip: 0,
                 stockDone: null,
+                stockSliceUntil: null,
+                stockSliceMs: null,
+                stockSkippedTo: null,
                 billFrom: start,
                 billTo: null,
                 billSkip: 0,
@@ -602,59 +627,104 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /**
-   * Reads at most `PAGES_PER_RUN` pages of one feed's current window, keeps what it saw, and moves the window on when it was read
-   * to the end. `mass` when the window holds more than `BACKLOG_CAP` rows.
+   * Reads at most `PAGES_PER_RUN` requests of one feed, keeps what it saw, and moves the window on when it was read to the end.
+   * A plain window is read once a run; slices (stock only, D210) follow each other while requests are left. `mass` when a bill
+   * window holds more than `BACKLOG_CAP` rows.
    */
   private async readFeed(cfg: ErpConfig, feed: Feed, now: Date, out: FeedRun): Promise<'ok' | 'mass'> {
-    const state = await this.prisma.erpStockDeltaState.findUniqueOrThrow({ where: { id: 1 } });
-    const at = feed === 'stock'
-      ? { from: state.stockFrom, to: state.stockTo, skip: state.stockSkip }
-      : { from: state.billFrom, to: state.billTo, skip: state.billSkip };
-    if (!at.from) throw new Error(`stock delta: ${feed} window has no start`);
-    const from = at.from;
-    const to = at.to ?? now;
-    let skip = at.skip;
     const started = Date.now();
-    let completed = false;
-    for (let page = 0; page < PAGES_PER_RUN; page += 1) {
-      const query = windowQuery(feed, from, to, skip);
-      const rows = (await onProductionFmp(() => odataRows(cfg, FEEDS[feed].entity, query, TIMEOUT_MS, 1))) as Record<
-        string,
-        unknown
-      >[];
+    const cap = feed === 'stock' ? this.sliceCap : this.backlogCap;
+    let requests = 0;
+    const ask = async (from: Date, to: Date, skip: number, top = PAGE) => {
+      requests += 1;
       out.requests += 1;
-      out.rows += rows.length;
-      if (feed === 'stock') await this.keepStock(rows.map(stockChange).filter((c): c is StockChange => c !== null));
-      else await this.keepBill(rows.map(billChange).filter((c): c is BillChange => c !== null));
-      skip += rows.length;
-      if (rows.length < PAGE) {
-        completed = true;
-        break;
+      const query = windowQuery(feed, from, to, skip, top);
+      return (await onProductionFmp(() => odataRows(cfg, FEEDS[feed].entity, query, TIMEOUT_MS, 1))) as Record<string, unknown>[];
+    };
+    const save = (data: Prisma.ErpStockDeltaStateUpdateInput) => this.prisma.erpStockDeltaState.update({ where: { id: 1 }, data });
+    try {
+      while (requests < PAGES_PER_RUN) {
+        const state = await this.prisma.erpStockDeltaState.findUniqueOrThrow({ where: { id: 1 } });
+        const at = feed === 'stock'
+          ? { from: state.stockFrom, to: state.stockTo, skip: state.stockSkip }
+          : { from: state.billFrom, to: state.billTo, skip: state.billSkip };
+        if (!at.from) throw new Error(`stock delta: ${feed} window has no start`);
+        const slice =
+          feed === 'stock' && state.stockSliceUntil && state.stockSliceMs
+            ? { until: state.stockSliceUntil, ms: state.stockSliceMs }
+            : null;
+        const from = at.from;
+        const to = at.to ?? (slice ? new Date(Math.min(from.getTime() + slice.ms, slice.until.getTime())) : now);
+        let skip = at.skip;
+        let over = false;
+        if (slice && skip === 0) {
+          // A new slice needs the question and at least one page.
+          if (requests + 2 > PAGES_PER_RUN) break;
+          over = (await ask(from, to, cap, 1)).length > 0;
+        }
+        let completed = false;
+        while (!over && !completed && requests < PAGES_PER_RUN) {
+          const rows = await ask(from, to, skip);
+          out.rows += rows.length;
+          if (feed === 'stock') await this.keepStock(rows.map(stockChange).filter((c): c is StockChange => c !== null));
+          else await this.keepBill(rows.map(billChange).filter((c): c is BillChange => c !== null));
+          skip += rows.length;
+          if (rows.length < PAGE) completed = true;
+          else if (skip >= cap) over = true;
+        }
+        let skipped = false;
+        if (over) {
+          if (feed === 'bill') return 'mass';
+          const width = to.getTime() - from.getTime();
+          if (!slice || width > SLICE_MIN_MS) {
+            // Read it again in slices, narrower each time it is still too full (rows already kept stay: they are real).
+            await save({
+              stockTo: null,
+              stockSkip: 0,
+              stockSliceUntil: slice ? slice.until : to,
+              stockSliceMs: slice ? Math.max(SLICE_MIN_MS, Math.floor(width / 2)) : SLICE_START_MS,
+            });
+            continue;
+          }
+          // One minute holding more rows than staff could make: an ERP batch re-stamp, left to the next snapshot.
+          skipped = true;
+          completed = true;
+          out.skippedSlices.push(`${from.toISOString()}/${to.toISOString()}`);
+          this.log.warn(`stock delta: skipped ${fmLiteral(from)}..${fmLiteral(to)} (more than ${cap} stock rows, ERP batch re-stamp)`);
+        }
+        if (!completed) {
+          await save(feed === 'stock' ? { stockTo: to, stockSkip: skip } : { billTo: to, billSkip: skip });
+          break;
+        }
+        out.completedTo = to.toISOString();
+        // A plain window is read again from a little before its end; slices follow each other; never back into a skipped minute.
+        const skippedTo = feed === 'stock' ? (skipped ? to : state.stockSkippedTo) : null;
+        const next = new Date(Math.max(to.getTime() - OVERLAP_MS, skippedTo?.getTime() ?? 0));
+        const sliced = slice !== null && to.getTime() < slice.until.getTime();
+        let data: Prisma.ErpStockDeltaStateUpdateInput;
+        if (feed === 'bill') data = { billFrom: next, billTo: null, billSkip: 0, billDone: to };
+        else
+          data = {
+            stockFrom: sliced ? to : next,
+            stockTo: null,
+            stockSkip: 0,
+            stockDone: to,
+            stockSliceUntil: sliced ? slice.until : null,
+            stockSliceMs: sliced ? (skipped ? SLICE_MIN_MS : Math.min(SLICE_MAX_MS, slice.ms * 2)) : null,
+            ...(skipped ? { stockSkippedTo: to } : {}),
+          };
+        const saved = await save(data);
+        // Both feeds complete up to the older of the two ends.
+        const readUpTo =
+          saved.stockDone && saved.billDone
+            ? new Date(Math.min(saved.stockDone.getTime(), saved.billDone.getTime()))
+            : null;
+        await save({ readUpTo });
+        if (!sliced) break;
       }
-      if (skip >= this.backlogCap) {
-        out.ms += Date.now() - started;
-        return 'mass';
-      }
+    } finally {
+      out.ms += Date.now() - started;
     }
-    out.ms += Date.now() - started;
-    const next = new Date(to.getTime() - OVERLAP_MS);
-    let data: Prisma.ErpStockDeltaStateUpdateInput;
-    if (feed === 'stock')
-      data = completed
-        ? { stockFrom: next, stockTo: null, stockSkip: 0, stockDone: to }
-        : { stockTo: to, stockSkip: skip };
-    else
-      data = completed
-        ? { billFrom: next, billTo: null, billSkip: 0, billDone: to }
-        : { billTo: to, billSkip: skip };
-    if (completed) out.completedTo = to.toISOString();
-    const saved = await this.prisma.erpStockDeltaState.update({ where: { id: 1 }, data });
-    // Both feeds complete up to the older of the two ends.
-    const readUpTo =
-      saved.stockDone && saved.billDone
-        ? new Date(Math.min(saved.stockDone.getTime(), saved.billDone.getTime()))
-        : null;
-    await this.prisma.erpStockDeltaState.update({ where: { id: 1 }, data: { readUpTo } });
     return 'ok';
   }
 
@@ -718,6 +788,8 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
       lastSummary: state?.lastSummary ?? null,
       units,
       rowsAdjusted: adjusted,
+      slicingUntil: iso(state?.stockSliceUntil),
+      skippedTo: iso(state?.stockSkippedTo),
     };
   }
 }

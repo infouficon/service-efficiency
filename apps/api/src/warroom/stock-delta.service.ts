@@ -555,7 +555,8 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
                 billDone: null,
                 readUpTo: null,
               }
-            : {}),
+            : // D212: the bill filter starts at the snapshot, so a bill window paged under the old one is read again
+              { billTo: null, billSkip: 0 }),
         },
       });
     }

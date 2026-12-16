@@ -2814,6 +2814,8 @@ The owner chose 🅱: filter them out at FileMaker.
    more than 20,000. What the delta computes does not change: an older line never counted.
 2. The stock feed is unchanged (every stock change counts; its batch re-stamps are sliced, D210). The bill cap of 20,000 stays for
    a mass re-stamp of today's lines.
-3. Migration `202612160005`: a bill window in progress is read again from its start (it was paged under the old filter), the stop
+3. A new snapshot moves the filter, so a bill window in progress is read again from its start (its `$skip` counted rows of the old
+   filter).
+4. Migration `202612160005`: a bill window in progress is read again from its start (it was paged under the old filter), the stop
    of 10:47 is lifted, and the old lines it kept (no stock row, created before the snapshot) are dropped.
 

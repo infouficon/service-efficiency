@@ -159,7 +159,10 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
   const requests = [];
   let stockRows = [];
   let billRows = [];
-  let fullPages = false;
+  /** a mass re-stamp of one feed ('stock' | 'bill'): every page of every window is full */
+  let fullPages = null;
+  /** an ERP batch re-stamp of the stock table at this time: windows holding it are full, the others hold no stock rows */
+  let batchAt = null;
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     const url = new URL(req.url, 'http://x');
@@ -167,13 +170,16 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
     const top = Number(url.searchParams.get('$top'));
     const skip = Number(url.searchParams.get('$skip') ?? 0);
     const filter = url.searchParams.get('$filter');
-    assert.match(filter, /^_ModificationTimestamp ge \S+Z and _ModificationTimestamp lt \S+Z$/);
-    const rows = url.pathname.endsWith('/ProductStore_detail') ? stockRows : billRows;
-    // a mass re-stamp: every page is full
-    const page =
-      fullPages && url.pathname.endsWith('/ProductStore_detail')
-        ? Array.from({ length: top }, (_, i) => ({ product_sn: `${tag}-F${skip + i}`, status: 'ready', BranchStore_id: 11, qty: 1, product_upc: 'none', _ModificationTimestamp: lit(after) }))
-        : rows.slice(skip, skip + top);
+    const m = /^_ModificationTimestamp ge (\S+Z) and _ModificationTimestamp lt (\S+Z)$/.exec(filter);
+    assert.ok(m, filter);
+    const feed = url.pathname.endsWith('/ProductStore_detail') ? 'stock' : 'bill';
+    const rows = feed === 'stock' ? stockRows : billRows;
+    const full = () =>
+      Array.from({ length: top }, (_, i) => ({ product_sn: `${tag}-F${skip + i}`, status: 'ready', BranchStore_id: 11, qty: 1, product_upc: 'none', _ModificationTimestamp: lit(after) }));
+    let page;
+    if (fullPages === feed) page = full();
+    else if (batchAt && feed === 'stock') page = m[1] <= lit(batchAt) && lit(batchAt) < m[2] ? full() : [];
+    else page = rows.slice(skip, skip + top);
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ value: page }));
   });
@@ -330,15 +336,60 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       await db.erpStockDeltaState.update({ where: { id: 1 }, data: { pausedUntil: null } });
     });
 
-    await t.test('a mass re-stamp stops the delta until the next snapshot, which starts it again', async () => {
+    await t.test('an ERP batch re-stamp of the stock table: read in narrowing slices, only its minute skipped', async () => {
+      service.sliceCap = 1000;
+      const keep = { stockRows, billRows };
+      stockRows = [];
+      billRows = [];
+      const start = new Date(Math.floor((now.getTime() + 3600_000) / 60_000) * 60_000);
+      const end = new Date(start.getTime() + 10 * 60_000);
+      batchAt = new Date(start.getTime() + 8 * 60_000 + 30_000);
+      await db.erpStockDeltaState.update({
+        where: { id: 1 },
+        data: { untrusted: null, stockFrom: start, stockTo: null, stockSkip: 0, billFrom: start, billTo: null, billSkip: 0 },
+      });
+      requests.length = 0;
+      let at = end;
+      const skippedSlices = [];
+      for (let i = 0; i < 6; i += 1) {
+        const s = await service.runOnce(at);
+        assert.equal(s.note, undefined, 'never given up');
+        assert.ok(s.stock.requests <= 6, 'at most 6 requests a run');
+        skippedSlices.push(...s.stock.skippedSlices);
+        at = new Date(at.getTime() + 120_000);
+        if (!(await service.status()).slicingUntil) break;
+      }
+      assert.equal(skippedSlices.length, 1, 'one slice skipped');
+      const [a, b] = skippedSlices[0].split('/').map((x) => new Date(x));
+      assert.ok(b - a <= 60_000 && a <= batchAt && batchAt < b, 'only the minute around the batch');
+      const st = await service.status();
+      assert.equal(st.untrusted, null);
+      assert.equal(st.slicingUntil, null, 'slices caught up with the window');
+      assert.equal(st.skippedTo, b.toISOString());
+      const stock = requests.filter((r) => r.includes('/ProductStore_detail'));
+      assert.ok(stock.some((r) => r.includes('$top=1&$skip=1000')), 'a slice is first asked whether it holds more than the cap');
+      assert.ok(stock.length < 25, `few requests for the whole batch (${stock.length})`);
+      // the plain window after the slices starts after the skipped minute, not 5 minutes before the end
+      requests.length = 0;
+      await service.runOnce(at);
+      const f = new URL(requests.find((r) => r.includes('/ProductStore_detail')), 'http://x').searchParams.get('$filter');
+      assert.ok(f.startsWith(`_ModificationTimestamp ge ${lit(b)} `), f);
+      const row = await db.branchInventory.findUnique({ where: { branchId_skuId: { branchId: b1.id, skuId: s1.id } } });
+      assert.notEqual(row.erpDelta, null, 'the delta is still computed');
+      batchAt = null;
+      ({ stockRows, billRows } = keep);
+      service.sliceCap = delta.SLICE_CAP;
+    });
+
+    await t.test('a mass re-stamp of bill lines stops the delta until the next snapshot, which starts it again', async () => {
       service.backlogCap = 1000;
-      fullPages = true;
-      const s = await service.runOnce(new Date(now.getTime() + 300_000));
-      assert.match(s.note, /เกิน 1000 แถว/);
+      fullPages = 'bill';
+      const s = await service.runOnce(new Date(now.getTime() + 2 * 3600_000));
+      assert.match(s.note, /POS_front_sale_detail: เกิน 1000 แถว/);
       const row = await db.branchInventory.findUnique({ where: { branchId_skuId: { branchId: b1.id, skuId: s1.id } } });
       assert.equal(row.erpDelta, null, 'not used any more');
       assert.ok((await service.status()).untrusted);
-      fullPages = false;
+      fullPages = null;
       const next = new Date(applied.getTime() + 3 * 3600_000);
       service.snapshotReader = async () => next;
       for (const [b, s] of [[b1.id, s1.id], [b2.id, s1.id], [b1.id, s2.id], [b2.id, s2.id]])

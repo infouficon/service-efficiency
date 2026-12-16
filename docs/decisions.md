@@ -2742,6 +2742,30 @@ rows at 22:00-22:03). The three serials SES saw billed at 18:45, 19:53 and 20:59
 4. **Load guards** (the shops sell on that server): one request at a time across SES (shared with the serial check), at most 6 pages of
    500 per feed per run, 10 s, no retry, a 10-minute pause after a failure, nothing from 5 minutes before to 30 after warroom's pulls,
    windows overlap by 5 minutes. A window with more than 20,000 rows (a mass re-stamp such as the ERP's database recovery of
-   2026-09-22) stops the delta until the next snapshot, which starts it again.
+   2026-09-22) stops the delta until the next snapshot, which starts it again. Since D210 this holds for bill lines only; a stock
+   window is read in slices instead.
 5. **Not changed.** Warroom stays the base and the catalog source: new parts still appear with the next snapshot.
 
+## D210 — Stock delta: an ERP batch re-stamp of the stock table is sliced around and skipped (2026-12-16)
+
+The first night with the delta on (D209) it stopped itself at 05:02: FileMaker re-stamped about 108,000 `ProductStore_detail` rows
+(about 95,000 of them `ready`/`transfer`) between 05:02:21 and 05:03:02, a batch on the server, so the window held more than 20,000 rows
+and staff saw last night's 21:16 snapshot alone until the next one at about 12:40, the hours the delta is for. FileMaker returns a
+window's rows in the order they were stamped (the 20,000 read all fell in 05:02:21-05:02:29), so the batch cannot be measured from the
+rows read; `$count` on that window took 8-14 s and one timed out at 30 s, so it is not used. Asking for one row past 5,000 in the batch
+minute took 2.6 s with a new session, a page 0.25 s. The owner chose to skip the batch rather than read all of it.
+
+1. **Slices.** A stock window holding more than 5,000 rows (`SLICE_CAP`) is read again in time slices from its start up to its end:
+   4 minutes wide at first, halved while a slice holds more than 5,000 rows, doubled (up to 60 minutes) after one that does not, so a
+   backlog of hours is caught up in a few runs. Each new slice first asks for one row past the cap (`$top=1&$skip=5000`, one request);
+   rows already read stay (they are FileMaker's current state).
+2. **Skip.** A slice of one minute or less still holding more than 5,000 rows (no shop makes that many) is skipped and logged; later
+   stock windows never start before its end (`stockSkippedTo`), the 5-minute overlap included. What the batch itself changed waits for
+   the next snapshot, as without the delta, so a skipped minute never makes the delta worse than the snapshot alone; sales still come
+   from the bill lines.
+3. **Bill lines are never skipped.** A session stops holding its unit once bills are read past it (D209 point 3), so a skipped bill
+   minute could show a sold unit again. A bill window over 20,000 rows still stops the delta until the next snapshot.
+4. **Guards unchanged.** Still 6 requests per feed per run (the question counts), 10 s, no retry, one at a time. The delta is used only
+   once both feeds are read to within 15 minutes, so slices being caught up are not shown to staff.
+5. **The morning of 2026-12-16.** Migration `202612160002` clears the stop the batch caused and puts the stock feed into slices from
+   where it was (04:53) up to the deploy, so the delta comes back without waiting for the 12:40 snapshot.

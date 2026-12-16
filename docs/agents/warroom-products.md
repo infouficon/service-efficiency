@@ -38,7 +38,10 @@ literal `$`, 500 per page, one request at a time shared with the serial check), 
 stores per branch and SKU the difference to the snapshot (`BranchInventory.erpDelta`, measured against `erpDeltaBase`). `STOCK_DELTA`:
 `off` / `shadow` (stored, not shown to staff) / `on` (`availableUnits` uses `erpReady + erpDelta` while it is fresh, see D209 for every
 rule). Status: `GET /api/admin/warroom-sync/delta`; run now: `POST /api/admin/warroom-sync/delta/run` (ADMIN). The state row
-`ErpStockDeltaState` (id 1) holds each feed's window, how far both are complete (`readUpTo`), the lock and the last run.
+`ErpStockDeltaState` (id 1) holds each feed's window, how far both are complete (`readUpTo`), the lock and the last run. A stock window
+holding more than 5,000 rows (FileMaker's batch re-stamped the whole table on 2026-12-16 at 05:02) is read in narrowing time slices
+(`stockSliceUntil`, `stockSliceMs`) and a one-minute slice still that full is skipped (`stockSkippedTo`, log `skipped …`); bill windows are
+never skipped (D210).
 
 ## Serial-number lookup (D93)
 

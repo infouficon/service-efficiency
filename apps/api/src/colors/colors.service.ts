@@ -28,7 +28,10 @@ export function isNonColor(candidate: string): boolean {
   if (s.replace(/[()[\]{},./\-_:\s]/g, '').length <= 1) return true;
 
   // Sizes: S/M, M/L, Large, Small, S, M, L, XL, XXL, 40mm, 1m, etc.
-  if (/^(?:s\/m|m\/l|xs|s|m|l|xl|xxl|large|small|medium|inch|in|demo|fae|late|early|mid)$/i.test(s)) return true;
+  if (/^(?:s\/m|m\/l|xs|s|m|l|xl|xxl|large|small|medium|regular|inch|in|demo|fae|late|early|mid)$/i.test(s)) return true;
+
+  // D211: ERP packaging / channel codes left at the end of a name ("Magic Trackpad - ITS", "… - BL-THA", "Dock-ZML")
+  if (/^(?:its|bl|ror|zml|fae)$/i.test(s)) return true;
   if (/^\d+\s*(?:mm|cm|m|inch|in)$/i.test(s)) return true;
 
   // Storage / Capacity / Memory / Wattage: 256GB, 512GB, 20W, etc.
@@ -50,7 +53,7 @@ export function isNonColor(candidate: string): boolean {
 
   // Hardware accessories: Adapter, Cable, Charger, Multiport, Headphone Jack, SD Card, etc.
   if (
-    /\b(?:adapter|cable|charger|multiport|connector|headphone|jack|reader|thunderbolt|magsafe|lightning|power\s*adapter)\b/i.test(
+    /\b(?:adapter|cable|charger|multiport|connector|headphone|jack|reader|thunderbolt|magsafe|lightning|power\s*adapter|usb|vga|hdmi|30-?pin|pin)\b/i.test(
       s,
     )
   )
@@ -58,7 +61,7 @@ export function isNonColor(candidate: string): boolean {
 
   // Chips, CPUs, years, dates: A15, A16, A17, A18, M1, M2, M3, M4, Late 2024, 2025), etc.
   if (
-    /\b(?:a\d{2}|m[1-4](?:\s*pro|\s*max|\s*ultra)?|late\s*\d{4}|early\s*\d{4}|mid\s*\d{4}|\d{4}\)?)\b/i.test(
+    /\b(?:a\d{2}|m[1-9]\d?(?:\s*pro|\s*max|\s*ultra)?|late\s*\d{4}|early\s*\d{4}|mid\s*\d{4}|\d{4}\)?)\b/i.test(
       s,
     )
   )
@@ -81,7 +84,7 @@ export function cleanColorName(candidate: string): string {
   s = s.replace(/\s*\([^)]*(?:\d{4}|[a-z]{2}\d+[a-z0-9\/]+)[^)]*\)/gi, '').trim();
   s = s.replace(/\s+(?:early|late|mid)?\s*\d{4}\)?$/i, '').trim();
   s = s.replace(/^[-–—·:/\s]+|[-–—·:/\s]+$/g, '').trim();
-  s = s.replace(/\s+(?:eng|thai|tha|us|int)$/i, '').trim();
+  s = s.replace(/\s+(?:eng|thai|tha|us|int|its|fae)$/i, '').trim();
   return s;
 }
 
@@ -91,7 +94,9 @@ export function cleanColorName(candidate: string): string {
  */
 export function normalizeColorName(name: string): string {
   const cleaned = cleanColorName(name);
-  return colorOf(cleaned) || cleaned;
+  const c = colorOf(cleaned) || cleaned;
+  // D211: "RED", "BLUE" (an accessory name in capitals) are Red and Blue
+  return /^[A-Z][A-Z\s/]{2,}$/.test(c) ? c.toLowerCase().replace(/\b[a-z]/g, (x) => x.toUpperCase()) : c;
 }
 
 /**
@@ -189,11 +194,14 @@ export class ColorsService {
       }
     }
 
-    const definedMap = new Map<string, { id: string; hexCode: string }>();
+    const definedMap = new Map<string, { id: string; hexCode: string; exact: boolean }>();
     for (const dc of definedColors) {
       const cleanName = colorOf(dc.name) || dc.name;
-      if (!definedMap.has(cleanName) || dc.hexCode) {
-        definedMap.set(cleanName, { id: dc.id, hexCode: dc.hexCode });
+      const exact = cleanName === dc.name;
+      const had = definedMap.get(cleanName);
+      // D211: "Blue (Early 2025)" now cleans to "Blue"; the row named exactly "Blue" keeps its swatch
+      if (!had || (!had.hexCode && dc.hexCode) || (exact && !had.exact && (dc.hexCode || !had.hexCode))) {
+        definedMap.set(cleanName, { id: dc.id, hexCode: dc.hexCode, exact });
       }
     }
 
@@ -367,7 +375,10 @@ export class ColorsService {
 
   /** Return a map of color name -> hexCode with normalized keys and spelling variants */
   async getColorMap(): Promise<Record<string, string>> {
-    const colors = await this.prisma.productColor.findMany();
+    const all = await this.prisma.productColor.findMany();
+    // D211: rows whose name is already clean go last, so "Blue" wins over "Blue (Early 2025)" for the key "Blue"
+    const isClean = (name: string) => (colorOf(name.trim()) ?? '') === name.trim();
+    const colors = [...all.filter((c) => !isClean(c.name)), ...all.filter((c) => isClean(c.name))];
     const map: Record<string, string> = {};
     for (const c of colors) {
       if (!c.hexCode?.trim()) continue;

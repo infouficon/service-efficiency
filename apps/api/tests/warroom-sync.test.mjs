@@ -1829,7 +1829,7 @@ test('warroom sync: shadow then on, availability, guards, against real databases
       const B = part('ABS2');
       const C = part('ABS3');
       const D = part('ABS4');
-      await mk(A, 'Mac', 'Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB (Late 2024)', '(Late 2024)');
+      await mk(A, 'Mac', 'Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB (Late 2024)', '(Late 2024)', { attributes: { color: '(Late 2024)', storage: '16GB' } });
       await mk(B, 'HomePod', 'HomePod mini 2 - Midnight', null);
       await mk(C, 'iPad', 'iPad Air 11 M4 Wi-Fi 128GB - Blue (Early 2026)', 'Blue (Early 2026)', { colorOverride: true });
       await mk(D, 'Accessories', 'AirTag Loop - White', null);
@@ -1837,6 +1837,7 @@ test('warroom sync: shadow then on, availability, guards, against real databases
       assert.equal(res.data.ok, true, res.data.error);
       const color = async (sku) => (await db.productSku.findUnique({ where: { sku } })).color;
       assert.equal(await color(A), 'Silver', 'the year goes, SLV gives the colour');
+      assert.deepEqual((await db.productSku.findUnique({ where: { sku: A } })).attributes, { color: 'Silver', storage: '16GB' }, 'the picker reads attributes.color');
       assert.equal(await color(B), 'Midnight', 'from the name');
       assert.equal(await color(C), 'Blue (Early 2026)', 'a colour ADMIN set stays');
       assert.equal(await color(D), null, 'accessories keep none');

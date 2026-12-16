@@ -1760,7 +1760,14 @@ export class WarroomSyncService
     );
     const skus = await this.prisma.productSku.findMany({
       where: { erpManaged: true, colorOverride: false },
-      select: { id: true, sku: true, name: true, color: true, model: { select: { product: { select: { category: true } } } } },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        color: true,
+        attributes: true,
+        model: { select: { product: { select: { category: true } } } },
+      },
     });
     let tidied = 0;
     for (const s of skus) {
@@ -1770,8 +1777,23 @@ export class WarroomSyncService
         colorOf(s.color) ?? (category === 'Watch' ? watchColorOf(s.name) : nameColorOf(category, s.name)),
         64,
       );
-      if (next === (s.color ?? null)) continue;
-      await this.prisma.productSku.update({ where: { id: s.id }, data: { color: next } });
+      // the staff picker reads attributes.color first: it follows the column
+      const attrs =
+        s.attributes && typeof s.attributes === 'object' && !Array.isArray(s.attributes)
+          ? { ...(s.attributes as Record<string, unknown>) }
+          : null;
+      const attrColor = typeof attrs?.color === 'string' ? attrs.color : null;
+      if (next === (s.color ?? null) && (!attrs || attrColor === next || (attrColor === null && next === null))) continue;
+      let attributes: Prisma.InputJsonValue | typeof Prisma.JsonNull | undefined;
+      if (attrs) {
+        if (next) attrs.color = next;
+        else delete attrs.color;
+        attributes = Object.keys(attrs).length > 0 ? (attrs as Prisma.InputJsonValue) : Prisma.JsonNull;
+      }
+      await this.prisma.productSku.update({
+        where: { id: s.id },
+        data: { color: next, ...(attributes !== undefined ? { attributes } : {}) },
+      });
       tidied += 1;
     }
     return tidied;

@@ -2791,4 +2791,14 @@ sync had no unmapped parts; the categories switched off (Third Party Accy, HUAWE
 5. **Swatches** added when missing (migration `202612160003`, approximate, ADMIN can change them): Red, Dark Bronze, Natural, Night
    Blue, Radiant Gold, Black Titanium. The old workaround swatches ("Blue (Early 2025)" …) stay; nothing uses them after the next run.
 6. `CATALOG_RULES_VERSION` 12 → 13, so the next scheduled check re-makes the current snapshot with these rules.
+7. **Palette in DAPP's look** (owner: "เอาหน้าตาที่เป็นเหมือน DAPP", same day). Admin → จัดการสีสินค้า listed 130 names, 67 without a swatch,
+   some not colours at all ("ITS", "Regular", "M5", "BL", "USB C": ERP channel codes, chips and cables) and some twice ("RED"/"Red").
+   The list now drops those codes (`isNonColor`) and reads names in capitals as words ("RED" → "Red"). Migration `202612160004`:
+   - every colour without a swatch gets DAPP's own swatch image for the same part number (read from DAPP's public PDP API,
+     `variantMap[].colorSwatch`, 1,363 variants of 185 products), else an approximate Apple colour for parts DAPP no longer sells
+     (old cases, covers, bands); a name that already has a swatch is left alone;
+   - the 25 flat hex swatches ADMIN had set get DAPP's image for the same part numbers, only while the row still holds the hex read
+     on 2026-12-16 (each old value is in the migration, to go back).
+   After the next run every one of the 113 colours shown has a swatch (76 DAPP images, 37 hex). The scripts that built it are in
+   the Oracle lab (`ψ/lab/ses-colour-swatches/`).
 

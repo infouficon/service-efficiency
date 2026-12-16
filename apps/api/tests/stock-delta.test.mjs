@@ -33,6 +33,7 @@ test('window query: literal $ options, %20 spaces, : kept, $skip only when pagin
   assert.ok(q.includes('&$select=product_sn,product_upc,BranchStore_id,status,qty,_ModificationTimestamp,_CreationTimestamp&$top=500'));
   assert.ok(!q.includes('%24') && !q.includes('+') && !q.includes('$skip'));
   assert.ok(delta.windowQuery('bill', from, to, 500).endsWith('&$top=500&$skip=500'));
+  assert.ok(decodeURIComponent(delta.windowQuery('bill', from, to, 0, 500, from)).includes(' and _CreationTimestamp ge '), 'D212');
 });
 
 const SNAP = new Date('2026-12-15T05:30:00Z');
@@ -170,7 +171,7 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
     const top = Number(url.searchParams.get('$top'));
     const skip = Number(url.searchParams.get('$skip') ?? 0);
     const filter = url.searchParams.get('$filter');
-    const m = /^_ModificationTimestamp ge (\S+Z) and _ModificationTimestamp lt (\S+Z)$/.exec(filter);
+    const m = /^_ModificationTimestamp ge (\S+Z) and _ModificationTimestamp lt (\S+Z)(?: and _CreationTimestamp ge (\S+Z))?$/.exec(filter);
     assert.ok(m, filter);
     const feed = url.pathname.endsWith('/ProductStore_detail') ? 'stock' : 'bill';
     const rows = feed === 'stock' ? stockRows : billRows;
@@ -179,7 +180,8 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
     let page;
     if (fullPages === feed) page = full();
     else if (batchAt && feed === 'stock') page = m[1] <= lit(batchAt) && lit(batchAt) < m[2] ? full() : [];
-    else page = rows.slice(skip, skip + top);
+    // D212: FileMaker applies the creation filter before paging
+    else page = rows.filter((r) => !m[3] || (r._CreationTimestamp ?? '') >= m[3]).slice(skip, skip + top);
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ value: page }));
   });
@@ -286,6 +288,12 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       assert.equal(s.units, 6);
       const first = new URL(requests[0], 'http://x').searchParams.get('$filter');
       assert.ok(first.includes(`ge ${lit(new Date(applied.getTime() - 30 * 60_000))}`));
+      assert.ok(!first.includes('_CreationTimestamp'), 'stock rows: every change counts');
+      const bill = new URL(requests.find((r) => r.includes('/POS_front_sale_detail')), 'http://x').searchParams.get('$filter');
+      assert.ok(
+        bill.endsWith(` and _CreationTimestamp ge ${lit(new Date(applied.getTime() - 30 * 60_000))}`),
+        'D212: bill lines only from 30 minutes before the snapshot on',
+      );
       const unitB = await db.erpStockUnit.findUnique({ where: { sn: sn('B') } });
       assert.equal(unitB.billStatus, 'complete', 'the newer bill line wins over the older empty one');
       const row = (branchId, skuId) => db.branchInventory.findUnique({ where: { branchId_skuId: { branchId, skuId } } });

@@ -98,8 +98,13 @@ export function fmInstant(value: unknown): Date | null {
 const encode = (v: string) =>
   encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%27/g, "'");
 
-export function windowQuery(feed: Feed, from: Date, to: Date, skip: number, top = PAGE): string {
-  const filter = `_ModificationTimestamp ge ${fmLiteral(from)} and _ModificationTimestamp lt ${fmLiteral(to)}`;
+/**
+ * One page of a feed's window. D212: bill lines only from `createdFrom` on (snapshot minus 30 minutes): an older line never
+ * sells a unit (D209), and FileMaker re-stamps old lines by the ten thousand (2026-12-16 10:47, 20:49-22:10 the night before).
+ */
+export function windowQuery(feed: Feed, from: Date, to: Date, skip: number, top = PAGE, createdFrom: Date | null = null): string {
+  const created = createdFrom ? ` and _CreationTimestamp ge ${fmLiteral(createdFrom)}` : '';
+  const filter = `_ModificationTimestamp ge ${fmLiteral(from)} and _ModificationTimestamp lt ${fmLiteral(to)}${created}`;
   return `$filter=${encode(filter)}&$select=${FEEDS[feed].select}&$top=${top}${skip > 0 ? `&$skip=${skip}` : ''}`;
 }
 
@@ -558,7 +563,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
     if (!state.untrusted) {
       const cfg = this.erp() as ErpConfig;
       for (const feed of ['stock', 'bill'] as const) {
-        const done = await this.readFeed(cfg, feed, now, summary[feed]);
+        const done = await this.readFeed(cfg, feed, now, summary[feed], new Date(applied.getTime() - BEFORE_SNAPSHOT_MS));
         if (done === 'mass') {
           await this.prisma.erpStockDeltaState.update({
             where: { id: 1 },
@@ -631,14 +636,14 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
    * A plain window is read once a run; slices (stock only, D210) follow each other while requests are left. `mass` when a bill
    * window holds more than `BACKLOG_CAP` rows.
    */
-  private async readFeed(cfg: ErpConfig, feed: Feed, now: Date, out: FeedRun): Promise<'ok' | 'mass'> {
+  private async readFeed(cfg: ErpConfig, feed: Feed, now: Date, out: FeedRun, newSince: Date): Promise<'ok' | 'mass'> {
     const started = Date.now();
     const cap = feed === 'stock' ? this.sliceCap : this.backlogCap;
     let requests = 0;
     const ask = async (from: Date, to: Date, skip: number, top = PAGE) => {
       requests += 1;
       out.requests += 1;
-      const query = windowQuery(feed, from, to, skip, top);
+      const query = windowQuery(feed, from, to, skip, top, feed === 'bill' ? newSince : null);
       return (await onProductionFmp(() => odataRows(cfg, FEEDS[feed].entity, query, TIMEOUT_MS, 1))) as Record<string, unknown>[];
     };
     const save = (data: Prisma.ErpStockDeltaStateUpdateInput) => this.prisma.erpStockDeltaState.update({ where: { id: 1 }, data });

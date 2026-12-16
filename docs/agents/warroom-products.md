@@ -41,7 +41,8 @@ rule). Status: `GET /api/admin/warroom-sync/delta`; run now: `POST /api/admin/wa
 `ErpStockDeltaState` (id 1) holds each feed's window, how far both are complete (`readUpTo`), the lock and the last run. A stock window
 holding more than 5,000 rows (FileMaker's batch re-stamped the whole table on 2026-12-16 at 05:02) is read in narrowing time slices
 (`stockSliceUntil`, `stockSliceMs`) and a one-minute slice still that full is skipped (`stockSkippedTo`, log `skipped …`); bill windows are
-never skipped (D210).
+never skipped (D210). The bill feed only asks for lines created after the snapshot minus 30 minutes
+(`_CreationTimestamp ge …`, D212): FileMaker re-stamps old bill lines by the ten thousand.
 
 ## Serial-number lookup (D93)
 

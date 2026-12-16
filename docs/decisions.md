@@ -2802,3 +2802,20 @@ sync had no unmapped parts; the categories switched off (Third Party Accy, HUAWE
    After the next run every one of the 113 colours shown has a swatch (76 DAPP images, 37 hex). The scripts that built it are in
    the Oracle lab (`ψ/lab/ses-colour-swatches/`).
 
+## D212 — Stock delta: the bill feed asks only for lines created after the snapshot (2026-12-16)
+
+At 10:47-10:48 on 2026-12-16, in shop hours, FileMaker re-stamped more than 20,000 bill lines (`POS_front_sale_detail`). Every one
+the delta had read (15,901) was created before the snapshot, so by D209 none could sell a unit, yet the bill window went over its
+cap and stopped the delta until the next snapshot (the night before, 20:49-22:10, ~11,000 old lines were re-stamped the same way).
+The owner chose 🅱: filter them out at FileMaker.
+
+1. The bill feed's window adds `and _CreationTimestamp ge <snapshot - 30 min>` (the same `newSince` D209 uses to decide a sale;
+   the field is indexed). The same window read on prod with the filter: 41 rows in 2.6 s (first request of a session) instead of
+   more than 20,000. What the delta computes does not change: an older line never counted.
+2. The stock feed is unchanged (every stock change counts; its batch re-stamps are sliced, D210). The bill cap of 20,000 stays for
+   a mass re-stamp of today's lines.
+3. A new snapshot moves the filter, so a bill window in progress is read again from its start (its `$skip` counted rows of the old
+   filter).
+4. Migration `202612160005`: a bill window in progress is read again from its start (it was paged under the old filter), the stop
+   of 10:47 is lifted, and the old lines it kept (no stock row, created before the snapshot) are dropped.
+

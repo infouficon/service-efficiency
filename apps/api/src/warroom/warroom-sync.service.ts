@@ -130,6 +130,8 @@ export interface WarroomSummary {
     newCategories: number;
     /** parts whose SKU code collided with an existing one (case-insensitively) while being created */
     collisions: number;
+    /** D211: ERP-made SKUs not in this snapshot whose colour today's rules tidied */
+    coloursTidied: number;
     categories: CategoryTally[];
     unmapped: { value: string; parts: number }[];
   };
@@ -268,11 +270,28 @@ export interface ParsedColorInfo {
 }
 
 /**
+ * D211: what warroom leaves around a colour and is not one: the release period ("Blue (Early 2026)"), the region ("- THA"),
+ * the keyboard ("Silver - Eng") and the power adapter ("Midnight 70W Adapter", "Silver 96W"), and invisible characters.
+ */
+export function stripColorNoise(text: string): string {
+  return text
+    .replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+    .replace(/\(\s*(?:(?:early|mid|late)\s+)?\d{4}\s*\)/gi, ' ')
+    .replace(/\bTHA\b/g, ' ')
+    .replace(/\b(?:eng|english|thai)(?:\s+keyboard)?\b/gi, ' ')
+    .replace(/\b\d+\s*W\b(?:\s+(?:usb-?c\s+)?(?:power\s+)?adapter)?/gi, ' ')
+    .replace(/\b(?:power\s+)?adapter\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * D145: Parse color field from ERP, separating embedded capacity and nano-texture display glass.
- * Cleans leading/trailing dashes, colons and punctuation.
+ * Cleans leading/trailing dashes, colons and punctuation. D211: also the noise of `stripColorNoise`, and a field with no colour
+ * left (only a capacity, a year) is no colour: the name is read instead (`nameColorOf`).
  */
 export function parseColorField(rawColor: string | null): ParsedColorInfo {
-  let text = (rawColor ?? '').trim();
+  let text = stripColorNoise(rawColor ?? '');
   if (!text) return { color: null, storage: null, display: null };
 
   let display: string | null = null;
@@ -310,7 +329,7 @@ export function parseColorField(rawColor: string | null): ParsedColorInfo {
   const cleanColor = withoutCaps.replace(/^[-–·:/\s]+|[-–·:/\s]+$/g, '').trim();
 
   return {
-    color: cleanColor || (storage ? storage : null),
+    color: /[a-z]/i.test(cleanColor) ? cleanColor : null,
     storage,
     display,
   };
@@ -319,6 +338,87 @@ export function parseColorField(rawColor: string | null): ParsedColorInfo {
 /** The colour without capacity, display glass, or leading/trailing dashes ("- Space Black" -> "Space Black"). */
 export function colorOf(color: string | null): string | null {
   return parseColorField(color).color;
+}
+
+/** D211: Apple colour names as they appear in product names, most specific first ("Space Black" before "Black"). */
+const NAME_COLORS: { pattern: RegExp; name: string }[] = [
+  ['space gr[ae]y', 'Space Grey'],
+  ['space black', 'Space Black'],
+  ['jet black', 'Jet Black'],
+  ['rose gold', 'Rose Gold'],
+  ['light gold', 'Light Gold'],
+  ['radiant gold', 'Radiant Gold'],
+  ['dark bronze', 'Dark Bronze'],
+  ['night blue', 'Night Blue'],
+  ['natural titanium', 'Natural Titanium'],
+  ['black titanium', 'Black Titanium'],
+  ['white titanium', 'White Titanium'],
+  ['desert titanium', 'Desert Titanium'],
+  ['deep blue', 'Deep Blue'],
+  ['cosmic orange', 'Cosmic Orange'],
+  ['sky blue', 'Sky Blue'],
+  ['mist blue', 'Mist Blue'],
+  ['light blue', 'Light Blue'],
+  ['cloud white', 'Cloud White'],
+  ['starlight', 'Starlight'],
+  ['midnight', 'Midnight'],
+  ['lavender', 'Lavender'],
+  ['sage', 'Sage'],
+  ['blush', 'Blush'],
+  ['citrus', 'Citrus'],
+  ['indigo', 'Indigo'],
+  ['ultramarine', 'Ultramarine'],
+  ['teal', 'Teal'],
+  ['purple', 'Purple'],
+  ['pink', 'Pink'],
+  ['yellow', 'Yellow'],
+  ['green', 'Green'],
+  ['orange', 'Orange'],
+  ['blue', 'Blue'],
+  ['red', 'Red'],
+  ['silver', 'Silver'],
+  ['gold', 'Gold'],
+  ['white', 'White'],
+  ['black', 'Black'],
+].map(([p, name]) => ({ pattern: new RegExp(`\\b${p.replace(/ /g, '\\s*')}\\b`, 'i'), name }));
+
+/** D211: short colour codes of Mac names in the ERP ("MacBook Air M4 13.6 SLV/10C CPU"); capitals, between spaces or slashes. */
+const MAC_COLOR_CODES: [string, string][] = [
+  ['SLV', 'Silver'],
+  ['SPG', 'Space Grey'],
+  ['STL', 'Starlight'],
+  ['MDN', 'Midnight'],
+  ['SB', 'Space Black'],
+];
+
+/**
+ * D211: the colour written in a product's name, for a part whose colour field holds none (HomePod "- Midnight", a Mac's
+ * "SLV/"). Mac colour codes are read only for Macs ("SB" is a sport band on a watch); a Mac mini or Mac Studio is Silver.
+ */
+export function nameColorOf(category: string, ...texts: (string | null | undefined)[]): string | null {
+  for (const t of texts) {
+    const text = stripColorNoise(t ?? '');
+    if (!text) continue;
+    if (category === 'Mac')
+      for (const [code, name] of MAC_COLOR_CODES)
+        if (new RegExp(`(?:^|[\\s/])${code}(?=[\\s/]|$)`).test(text)) return name;
+    for (const c of NAME_COLORS) if (c.pattern.test(text)) return c.name;
+  }
+  // Mac mini and Mac Studio come in silver only, and their names say no colour
+  if (category === 'Mac' && texts.some((t) => /\bmac\s*(?:mini|studio)\b/i.test(t ?? ''))) return 'Silver';
+  return null;
+}
+
+/**
+ * D211: a Mac name without "Ram" ("Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB", "Mac Studio M5 Max … 128GB 2TB"): the first
+ * size is the memory and the last the storage. Null when the name has fewer than two sizes.
+ */
+export function macSizesOf(name: string | null): { memory: string; storage: string } | null {
+  const sizes = [...stripColorNoise(name ?? '').matchAll(/\b(\d+(?:\.\d+)?)\s*(GB|TB)\b/gi)].map(
+    (m) => `${m[1]}${m[2].toUpperCase()}`,
+  );
+  if (sizes.length < 2) return null;
+  return { memory: sizes[0], storage: sizes[sizes.length - 1] };
 }
 
 /**
@@ -757,8 +857,11 @@ export function buildCatalog(rows: WarroomRow[]): {
       first(rs, (r) => r.subcat),
       first(rs, (r) => r.productName),
     ];
-    const memory = memoryOf(...nameTexts);
-    const capacity = storageOf(nameTexts, memory, first(rs, (r) => r.capacity));
+    // D211: a Mac name without "Ram" still has its memory and storage ("16GB/512GB")
+    const ramMemory = memoryOf(...nameTexts);
+    const macSizes = rule.name === 'Mac' && !ramMemory ? macSizesOf(name) : null;
+    const memory = ramMemory ?? macSizes?.memory ?? null;
+    const capacity = macSizes?.storage ?? storageOf(nameTexts, memory, first(rs, (r) => r.capacity));
     const productName =
       clean(modelNameOf(subcat, capacity), 191) ?? clean(cat, 191) ?? 'ไม่ระบุ';
     const skuName = shortName(name, partNo).slice(0, 191);
@@ -777,8 +880,15 @@ export function buildCatalog(rows: WarroomRow[]): {
         : watchSeries ?? macSeries ?? clean(modelNameOf(subsubcat, capacity, finalCategory), 191)) ?? productName;
 
     const parsedColor = parseColorField(first(rs, (r) => r.color));
-    const watchColor = finalCategory === 'Watch' ? watchColorOf(...nameTexts) : null;
-    const colorClean = clean(parsedColor.color || watchColor, 64);
+    const isAccessory = line ? false : rule.isAccessory;
+    // D211: a device whose colour field holds no colour takes the one in its name (accessories keep none)
+    const nameColor =
+      finalCategory === 'Watch'
+        ? watchColorOf(...nameTexts)
+        : isAccessory
+          ? null
+          : nameColorOf(finalCategory, name, subsubcat);
+    const colorClean = clean(parsedColor.color || nameColor, 64);
     const storageClean = clean(capacity || parsedColor.storage, 64);
     const displayGlass =
       parsedColor.display ||
@@ -818,7 +928,7 @@ export function buildCatalog(rows: WarroomRow[]): {
     items.push({
       partNo,
       category: finalCategory,
-      isAccessory: line ? false : rule.isAccessory,
+      isAccessory,
       upc: clean(
         first(rs, (r) => r.upc),
         64,
@@ -1014,7 +1124,7 @@ export async function peekSnapshot(url: string): Promise<Peek> {
  * handled (and corrects, re-files and updates what the old rules made) without anybody pressing "ซิงก์ตอนนี้". Raise it
  * whenever `mapCategory`, `buildCatalog` or the helpers they use change what an item looks like.
  */
-export const CATALOG_RULES_VERSION = 12;
+export const CATALOG_RULES_VERSION = 13;
 
 /**
  * Short stable fingerprint of what stock_mv holds: a change that does not move max(snapshot_at) (units sold) still
@@ -1397,6 +1507,7 @@ export class WarroomSyncService
         waitingForCategory: notYet.length - missing.length,
         newCategories: 0,
         collisions: 0,
+        coloursTidied: 0,
         categories: categories.slice(0, NOTE_LIMIT),
         unmapped: categories
           .filter((c) => c.mapped === null)
@@ -1523,6 +1634,7 @@ export class WarroomSyncService
         summary.catalog.updated = result.updated;
         summary.catalog.moved = result.moved;
         summary.catalog.collisions = result.collisions;
+        summary.catalog.coloursTidied = await this.tidyAbsentColours(items);
       }
     }
 
@@ -1634,6 +1746,57 @@ export class WarroomSyncService
             data: { price },
           });
     return { priced, updated };
+  }
+
+  /**
+   * D211: ERP-made SKUs the snapshot does not hold (nothing in stock) keep the colour the rules of their day gave, and staff can
+   * still pick them while stock is unlimited (D59). Their colour is tidied with today's rules from what SES has: the colour and
+   * the SKU name. A colour set by ADMIN stays; accessories keep none.
+   */
+  private async tidyAbsentColours(items: CatalogItem[]): Promise<number> {
+    const present = new Set(items.map((i) => norm(i.partNo)));
+    const accessory = new Set(
+      (await this.prisma.category.findMany({ where: { isAccessory: true }, select: { name: true } })).map((c) => norm(c.name)),
+    );
+    const skus = await this.prisma.productSku.findMany({
+      where: { erpManaged: true, colorOverride: false },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        color: true,
+        attributes: true,
+        model: { select: { product: { select: { category: true } } } },
+      },
+    });
+    let tidied = 0;
+    for (const s of skus) {
+      const category = s.model.product.category;
+      if (present.has(norm(s.sku)) || accessory.has(norm(category))) continue;
+      const next = clean(
+        colorOf(s.color) ?? (category === 'Watch' ? watchColorOf(s.name) : nameColorOf(category, s.name)),
+        64,
+      );
+      // the staff picker reads attributes.color first: it follows the column
+      const attrs =
+        s.attributes && typeof s.attributes === 'object' && !Array.isArray(s.attributes)
+          ? { ...(s.attributes as Record<string, unknown>) }
+          : null;
+      const attrColor = typeof attrs?.color === 'string' ? attrs.color : null;
+      if (next === (s.color ?? null) && (!attrs || attrColor === next || (attrColor === null && next === null))) continue;
+      let attributes: Prisma.InputJsonValue | typeof Prisma.JsonNull | undefined;
+      if (attrs) {
+        if (next) attrs.color = next;
+        else delete attrs.color;
+        attributes = Object.keys(attrs).length > 0 ? (attrs as Prisma.InputJsonValue) : Prisma.JsonNull;
+      }
+      await this.prisma.productSku.update({
+        where: { id: s.id },
+        data: { color: next, ...(attributes !== undefined ? { attributes } : {}) },
+      });
+      tidied += 1;
+    }
+    return tidied;
   }
 
   private async upsertCatalog(

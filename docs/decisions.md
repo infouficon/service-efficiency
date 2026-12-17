@@ -2819,3 +2819,20 @@ The owner chose 🅱: filter them out at FileMaker.
 4. Migration `202612160005`: a bill window in progress is read again from its start (it was paged under the old filter), the stop
    of 10:47 is lifted, and the old lines it kept (no stock row, created before the snapshot) are dropped.
 
+
+## D213 — Checking a session no longer takes the AccountLock; the delta write has a longer transaction limit (2026-12-17)
+
+On 2026-12-17 around 14:00 the API logged `Unable to start a transaction in the given time` and the stock delta failed three
+times (14:08, 14:31, 14:42; its last good run was 14:28). On prod 5-7 statements `SELECT id FROM AccountLock WHERE id = 1 FOR
+UPDATE` were waiting at every sample, with only 8 people signed in during the hour. Every request that checks a session
+(`authenticate()`, 48 callers, and `/auth/me`) opened a transaction, took that one row lock and wrote `lastSeenAt`, so all
+requests were queued one behind another and behind account changes, logins and the ERP import. The Prisma pool is 17.
+
+1. `authenticate()` and `me()` read the session and touch it without a transaction and without the lock. A session revoked a
+   moment ago can still pass for the one request already in flight. Everything that changes accounts (login, OTP, staff and
+   branch edits, the ERP import) keeps the lock.
+2. `lastSeenAt` is written when it is more than a minute old, not on every request (the admin screen shows it to the minute).
+3. The delta's write transaction gets `maxWait` 10 s and `timeout` 30 s. Prisma's default 5 s was hit (5,116 ms) while the pool
+   was busy; the write is one UPDATE per adjusted row.
+4. Not changed, and not proven: what held the lock for seconds at a time. A login holds it while it checks the password, and the
+   ERP import holds it for the whole import. If the queue comes back, look there first.

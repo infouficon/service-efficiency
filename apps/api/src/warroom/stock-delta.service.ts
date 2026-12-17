@@ -43,6 +43,8 @@ const OVERLAP_MS = 5 * 60_000;
 /** A first run (or a run after a new snapshot) starts this long before the snapshot time. */
 const BEFORE_SNAPSHOT_MS = 30 * 60_000;
 const PAGE = 500;
+/** The write of a run is one UPDATE per adjusted row; Prisma's default 5 s limit was hit on prod while the pool was busy (D213). */
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 /** Requests per feed per run (the question whether a slice is too full counts as one). */
 const PAGES_PER_RUN = 6;
 export const BACKLOG_CAP = 20_000;
@@ -628,7 +630,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
           else summary.unitsRemoved -= w.v;
         }
       }
-    });
+    }, TX_OPTIONS);
     return summary;
   }
 

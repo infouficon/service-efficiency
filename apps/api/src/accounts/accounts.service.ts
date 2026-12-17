@@ -194,7 +194,8 @@ export class AccountsService {
       throw new ForbiddenException('ต้องเปลี่ยนรหัสผ่านก่อนใช้งาน');
     // D213: "last seen" only needs minute precision, so a busy session writes once a minute, not on every request
     if (Date.now() - session.lastSeenAt.getTime() >= SESSION_TOUCH_MS) {
-      await tx.loginSession.update({
+      // updateMany: a logout that deleted the row a moment ago must not turn this request into a 500 (no lock now)
+      await tx.loginSession.updateMany({
         where: { tokenHash: session.tokenHash },
         data: { lastSeenAt: new Date() },
       });

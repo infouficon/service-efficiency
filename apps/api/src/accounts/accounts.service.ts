@@ -34,6 +34,7 @@ const include = { roles: true, branch: true } satisfies Prisma.StaffInclude;
 export type Account = Prisma.StaffGetPayload<{ include: typeof include }>;
 export type PublicAccount = ReturnType<typeof publicAccount>;
 type Tx = Prisma.TransactionClient;
+const SESSION_TOUCH_MS = 60_000;
 /** Roles that follow the ERP for accounts created by the ERP import (D54); ADMIN and MANAGER stay manual. */
 export const ERP_MANAGED_ROLES: RoleCode[] = ['STAFF', 'STOCK', 'CASHIER'];
 /**
@@ -138,7 +139,10 @@ export class AccountsService {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
       throw new UnauthorizedException('กรุณาเข้าสู่ระบบใหม่');
     }
-    return this.transaction(async (tx) => publicAccount(await this.actor(tx, token)));
+    // D213: checking a session only reads and touches that one session row, so it does not take the AccountLock.
+    // Every request used to queue on it behind account changes and the ERP import; a session revoked a moment
+    // ago can still pass for the one request already in flight.
+    return publicAccount(await this.actor(this.prisma, token));
   }
   async transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     try {
@@ -188,10 +192,13 @@ export class AccountsService {
     if (!sesRoles(session.staff).length) throw new UnauthorizedException(NO_SES_WORK);
     if (session.staff.mustChangePassword && !allowPasswordChange)
       throw new ForbiddenException('ต้องเปลี่ยนรหัสผ่านก่อนใช้งาน');
-    await tx.loginSession.update({
-      where: { tokenHash: session.tokenHash },
-      data: { lastSeenAt: new Date() },
-    });
+    // D213: "last seen" only needs minute precision, so a busy session writes once a minute, not on every request
+    if (Date.now() - session.lastSeenAt.getTime() >= SESSION_TOUCH_MS) {
+      await tx.loginSession.update({
+        where: { tokenHash: session.tokenHash },
+        data: { lastSeenAt: new Date() },
+      });
+    }
     return session.staff;
   }
   async login(staffId: string, password: string) {
@@ -244,13 +251,12 @@ export class AccountsService {
       );
     return result;
   }
-  me(token?: string) {
+  async me(token?: string) {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
       throw new UnauthorizedException('กรุณาเข้าสู่ระบบใหม่');
     }
-    return this.transaction(async (tx) =>
-      publicAccount(await this.actor(tx, token, true)),
-    );
+    // D213: same as authenticate(): no AccountLock for a read of the caller's own session
+    return publicAccount(await this.actor(this.prisma, token, true));
   }
   logout(token?: string) {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {

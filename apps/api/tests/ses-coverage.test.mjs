@@ -91,6 +91,7 @@ test('range: days, order and the 92-day limit', () => {
   assert.throws(() => ReportsService.range('2026-12-02', '2026-12-01'));
   assert.throws(() => ReportsService.range('2026-12-01', undefined));
   assert.throws(() => ReportsService.range('1/12/2026', '2026-12-01'));
+  assert.throws(() => ReportsService.range('2026-02-30', '2026-03-01'), 'not a calendar day');
   assert.throws(() => ReportsService.range('2026-09-01', '2026-12-31'));
   assert.deepEqual(cov.daysBetween('2026-12-30', '2027-01-02'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
 });

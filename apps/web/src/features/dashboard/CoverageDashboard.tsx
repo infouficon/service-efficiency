@@ -109,7 +109,10 @@ export function CoverageDashboard({ user }: { user: MockUser }) {
         setDone({ key: requestKey, error: null });
       })
       .catch((e: unknown) => {
-        if (live) setDone({ key: requestKey, error: e instanceof Error ? e.message : 'โหลดข้อมูลไม่สำเร็จ' });
+        if (!live) return;
+        // never leave the previous filter's numbers under the new filter's error
+        setReport(null);
+        setDone({ key: requestKey, error: e instanceof Error ? e.message : 'โหลดข้อมูลไม่สำเร็จ' });
       });
     return () => {
       live = false;
@@ -458,7 +461,8 @@ function columnPath(x: number, y: number, w: number, h: number, roundTop: boolea
 
 /** One whole (every session) split into how each ended: a tall segmented bar with a legend. */
 function SessionSplit({ total }: { total: Counts }) {
-  const linked = realBill(total);
+  // only a bought session should carry a bill; clamp so the parts never add up to more than the sessions
+  const linked = Math.min(realBill(total), total.bought);
   const parts = [
     { label: 'ผูกบิลจริงได้', value: linked, color: 'var(--viz-1)', ink: '#ffffff' },
     { label: 'ซื้อจบ แต่ไม่พบบิลจริง', value: Math.max(0, total.bought - linked), color: 'var(--viz-2)', ink: '#ffffff' },

@@ -30,7 +30,9 @@ export class ReportsService {
 
   /** Checks `from`/`to` (Bangkok days, both included). */
   static range(from?: string, to?: string): { from: string; to: string } {
-    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)))
+    // a real calendar day: Date.parse('2026-02-30') rolls over to 2 March instead of failing
+    const real = (d?: string) => Boolean(d && DAY.test(d) && !Number.isNaN(Date.parse(d)) && new Date(Date.parse(d)).toISOString().slice(0, 10) === d);
+    if (!real(from) || !real(to) || !from || !to)
       throw new BadRequestException('ต้องระบุ from และ to เป็นวันที่ (YYYY-MM-DD)');
     if (from > to) throw new BadRequestException('from ต้องไม่หลัง to');
     const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;

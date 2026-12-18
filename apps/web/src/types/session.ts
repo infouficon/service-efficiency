@@ -315,6 +315,7 @@ export type AppView =
   | 'stock'
   | 'products'
   | 'logs'
+  | 'dashboard'
   | 'admin';
 
 /** D100: what the shop sees of FileMaker for one order. */

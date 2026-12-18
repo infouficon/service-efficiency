@@ -2836,3 +2836,24 @@ requests were queued one behind another and behind account changes, logins and t
    was busy; the write is one UPDATE per adjusted row.
 4. Not changed, and not proven: what held the lock for seconds at a time. A login holds it while it checks the password, and the
    ERP import holds it for the whole import. If the queue comes back, look there first.
+
+## D214 — Dashboard: SES sessions against the real bills (2026-12-18)
+
+The owner wanted to see how much of the real selling goes through SES ("ออเดอร์จริง 100 ทำ SES 20"), like the bill coverage
+card of the recommendation system, as a page in SES. Measured by hand first (FMP bill headers, 11-17 Dec): 697 complete bills
+at the four SES branches, 198 sessions, 143 bills matched = 20.5%; 1-17 Dec from each branch's first SES day 17.6%.
+
+1. New top-level page "Dashboard" for ADMIN and MANAGER; API `GET /api/reports/ses-coverage?from&to[&branch]` (Bangkok days,
+   both included, at most 92). ADMIN sees every ERP branch that has used SES, or the one named; a MANAGER only their own branch.
+2. The real bills come from warroom (`mart.bill_clean`: lines of complete bills, a cancelled header drops the bill), read-only
+   through the existing `WARROOM_DATABASE_URL`, one query per request, cached 5 minutes. FileMaker is not asked: reading bill
+   lines by branch over OData took 28 s for one branch-day (the field is not indexed). Warroom loads the ERP at its rounds
+   (12:15, 15:15, 18:15, 21:15, 23:45), so today's bill side can be up to ~3 hours behind; the page says so and shows the
+   latest bill time it saw. If warroom cannot be read the SES numbers still come back, with the reason.
+3. A session matches a bill when its U•POS bill number (`posBillNo`, F17) is a complete bill. A bill counts once, on its own
+   day. A bill another branch issued (head office, online) is real but not one of the branch's bills: shown apart.
+4. Each branch is counted from the first day it ever had a session (the days before it had no SES).
+5. Two bases, both shown: every bill (as the recommendation card does), and bills with at least one main device line
+   (iPhone, iPad, Mac, Watch by the D72 category rule, plus AirPods, Apple TV, HomePod, AirTag by D112; spare parts, service
+   and batteries are not devices). Most bills that skip SES sell accessories only.
+6. Hand-made branches (no ERP id, such as head office test accounts) are left out: they have no bills of their own.

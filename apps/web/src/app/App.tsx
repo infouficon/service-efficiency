@@ -23,6 +23,7 @@ import {
   Send,
   PanelLeftClose,
   PanelLeftOpen,
+  BarChart3,
 } from 'lucide-react';
 import { Button, Notice } from '../components/ui';
 import type { AppView, MockSession, MockUser } from '../types/session';
@@ -33,6 +34,7 @@ import { StockWorkspace } from '../features/stock/StockWorkspace';
 import { ProductWorkspace } from '../features/products/ProductWorkspace';
 import { SessionLogsWorkspace } from '../features/logs/SessionLogsWorkspace';
 import { AdminHub, type AdminSubView } from '../features/admin/AdminHub';
+import { CoverageDashboard } from '../features/dashboard/CoverageDashboard';
 import {
   fetchSessionsApi,
   acknowledgeManagerAlertApi,
@@ -62,6 +64,7 @@ function parseHashView(hash: string): AppView | null {
     'staff',
     'stock',
     'logs',
+    'dashboard',
     'products',
     'admin',
   ];
@@ -73,7 +76,7 @@ function isViewAllowed(v: AppView, u: MockUser): boolean {
   if (v === 'stock') return u.roles.includes('STOCK');
   if (v === 'products')
     return u.roles.includes('ADMIN') || u.roles.includes('MANAGER');
-  if (v === 'admin')
+  if (v === 'admin' || v === 'dashboard')
     return u.roles.includes('ADMIN') || u.roles.includes('MANAGER');
   return true; // 'logs' is accessible
 }
@@ -427,6 +430,16 @@ export function App({
           >
             <ClipboardList size={18} /> <span>ประวัติการทำรายการ</span>
           </button>
+
+          {canAccessAdmin && (
+            <button
+              className={view === 'dashboard' ? 'nav-active' : ''}
+              onClick={() => handleSelectView('dashboard')}
+              title="Dashboard การใช้งาน SES"
+            >
+              <BarChart3 size={18} /> <span>Dashboard</span>
+            </button>
+          )}
 
           {canAccessProducts && (
             <div>
@@ -888,6 +901,8 @@ export function App({
               onUpdateSession={handleUpdateSession}
             />
           )}
+
+          {view === 'dashboard' && canAccessAdmin && <CoverageDashboard user={user} />}
 
           {view === 'admin' && canAccessAdmin && (
             <AdminHub

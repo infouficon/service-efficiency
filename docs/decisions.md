@@ -2857,3 +2857,19 @@ at the four SES branches, 198 sessions, 143 bills matched = 20.5%; 1-17 Dec from
    (iPhone, iPad, Mac, Watch by the D72 category rule, plus AirPods, Apple TV, HomePod, AirTag by D112; spare parts, service
    and batteries are not devices). Most bills that skip SES sell accessories only.
 6. Hand-made branches (no ERP id, such as head office test accounts) are left out: they have no bills of their own.
+
+## D215 — Dashboard: time per sale and the salespeople (2026-12-18)
+
+The owner asked for the average time per bill and who uses SES, on the D214 page.
+
+1. Time per sale: bought sessions, from opening the session to the bill U•POS opened (`posBillOpenedAt`, else `billOpenedAt`).
+   Median, average, 90th percentile, the three steps (open -> products confirmed -> stock found -> bill opened, averages) and
+   the spread (< 2, 2-10, 10-30, > 30 minutes). On prod 1-17 Dec it is about 4 minutes, and 72 of 302 sales took under two:
+   staff open the session when the customer has already decided, so this is not the service time from the door. The page says
+   so when a fifth or more finish within two minutes.
+2. Salespeople: everyone who has a session, or is the salesperson on a complete bill (warroom `staff_id`), at the counted
+   branches and days. Sessions are keyed by the account's ERP staff id (a hand-made account by its SES id) so both sides meet.
+   Per person: bills in the ERP (all / with a device), sessions, bought, cancelled, open, bills of the branch their sessions
+   point at, % through SES, median minutes. People with bills and no session are tagged "ไม่ใช้ SES". The person who opened
+   the session and the one on the bill may differ, which the page notes.
+3. Same API (`usage` in `GET /api/reports/ses-coverage`), same counted days as D214.

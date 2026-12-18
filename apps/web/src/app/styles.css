@@ -6234,3 +6234,19 @@ input[aria-invalid='true'] {
   .cov-kpis { grid-template-columns: 1fr; }
   .cov-hero-value { font-size: 48px; }
 }
+/* D215: time per sale and salespeople */
+.cov-timing { display: flex; flex-direction: column; gap: 14px; }
+.cov-timing-figs { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 12px; }
+.cov-timing-figs > div { display: flex; flex-direction: column; gap: 2px; }
+.cov-steps { display: flex; flex-direction: column; gap: 8px; }
+.cov-step { display: grid; grid-template-columns: minmax(180px, 240px) 1fr 72px; align-items: center; gap: 12px; font-size: 14px; color: var(--viz-ink-2); }
+.cov-step-bar { height: 12px; background: transparent; position: relative; }
+.cov-step-bar span { display: block; height: 100%; background: var(--viz-accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+.cov-step-val { text-align: right; color: var(--viz-ink); font-variant-numeric: tabular-nums; }
+.cov-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: var(--bg-warning); color: var(--color-warning); border: 1px solid var(--border-warning); }
+.cov-more { margin-top: 8px; border: 1px solid var(--border-color); background: var(--bg-surface); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
+@media (max-width: 700px) {
+  .cov-timing-figs { grid-template-columns: 1fr 1fr; }
+  .cov-step { grid-template-columns: 1fr 64px; }
+  .cov-step-bar { grid-column: 1 / -1; grid-row: 2; }
+}

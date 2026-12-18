@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { safeMessage, withWarroom } from '../warroom/warroom-sync.service';
-import { buildCoverage, type BillLine, type CoverageReport } from './coverage';
+import { buildCoverage, type CoverageReport } from './coverage';
+import { buildUsage, type UsageLine, type UsageReport, type UsageSession } from './usage';
 
 /** The longest range one request may ask for (a quarter); the bill side is one scan of warroom per request. */
 export const MAX_DAYS = 92;
@@ -13,6 +14,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export type CoverageResponse = CoverageReport & {
   /** null when the bill side could not be read; the SES side is still there */
   billsError: string | null;
+  /** D215: time per sale and per-person use */
+  usage: UsageReport;
 };
 
 /** Bangkok calendar day of a UTC instant. */
@@ -69,17 +72,36 @@ export class ReportsService {
     const toAt = new Date(Date.parse(`${to}T00:00:00+07:00`) + 86_400_000);
     const rows = await this.prisma.customerSession.findMany({
       where: { branchId: { in: used.map((b) => b.id) }, customerWalkInAt: { gte: fromAt, lt: toAt } },
-      select: { branchId: true, customerWalkInAt: true, state: true, outcome: true, posBillNo: true },
+      select: {
+        branchId: true,
+        customerWalkInAt: true,
+        state: true,
+        outcome: true,
+        posBillNo: true,
+        staffId: true,
+        productSelectionConfirmedAt: true,
+        stockFoundAt: true,
+        posBillOpenedAt: true,
+        billOpenedAt: true,
+        staff: { select: { firstName: true, lastName: true, erpStaffId: true } },
+      },
     });
-    const sessions = rows.map((s) => ({
+    const sessions: UsageSession[] = rows.map((s) => ({
       branch: code.get(s.branchId) ?? '',
       date: bangkokDay(s.customerWalkInAt),
       state: s.state,
       outcome: s.outcome,
       posBillNo: s.posBillNo?.trim() || null,
+      // bills name the salesperson by ERP staff id; an account made by hand keeps its SES id
+      staff: s.staff.erpStaffId !== null ? String(s.staff.erpStaffId) : s.staffId,
+      staffName: [s.staff.firstName, s.staff.lastName].filter(Boolean).join(' ') || s.staffId,
+      walkInAt: s.customerWalkInAt,
+      selectedAt: s.productSelectionConfirmedAt,
+      foundAt: s.stockFoundAt,
+      billAt: s.posBillOpenedAt ?? s.billOpenedAt,
     }));
 
-    let lines: BillLine[] = [];
+    let lines: UsageLine[] = [];
     let billsError: string | null = null;
     const url = (this.config.get<string>('WARROOM_DATABASE_URL') ?? '').trim();
     if (!url) billsError = 'ยังไม่ได้ตั้ง WARROOM_DATABASE_URL: อ่านบิลจริงไม่ได้';
@@ -101,7 +123,13 @@ export class ReportsService {
       sessions,
       lines,
     });
-    const value: CoverageResponse = { ...report, billsError };
+    const usage = buildUsage({
+      to,
+      countedFrom: Object.fromEntries(report.branches.map((b) => [b.code, b.countedFrom])),
+      sessions,
+      lines,
+    });
+    const value: CoverageResponse = { ...report, billsError, usage };
     // an error is not kept: the next request tries warroom again
     if (!billsError) {
       this.cache.set(key, { at: Date.now(), value });
@@ -114,7 +142,7 @@ export class ReportsService {
    * Lines of complete bills from warroom (read-only): the branches' bills in the range, plus every bill a session points at
    * (it may be another branch's, or fall outside the range). `mart.bill_clean` already leaves out cancelled bills.
    */
-  private readBills(url: string, from: string, to: string, branches: string[], billNos: string[]): Promise<BillLine[]> {
+  private readBills(url: string, from: string, to: string, branches: string[], billNos: string[]): Promise<UsageLine[]> {
     return withWarroom(
       url,
       async (client) => {
@@ -127,9 +155,12 @@ export class ReportsService {
           subcat: string | null;
           model: string | null;
           name: string | null;
+          staff: string | null;
+          staffName: string | null;
         }>(
           `SELECT inv_bill AS bill, bill_date::text AS date, created_at::text AS at, branch_sell_code AS branch,
-                  store_category AS category, store_subcat AS subcat, store_model AS model, product_name AS name
+                  store_category AS category, store_subcat AS subcat, store_model AS model, product_name AS name,
+                  staff_id AS staff, staff_name AS "staffName"
              FROM mart.bill_clean
             WHERE inv_bill IS NOT NULL AND bill_date IS NOT NULL
               AND ((branch_sell_code = ANY($1::text[]) AND bill_date BETWEEN $2::date AND $3::date)

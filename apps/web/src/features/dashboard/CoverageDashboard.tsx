@@ -31,6 +31,33 @@ interface Report {
   total: Counts;
   latestBillAt: string | null;
   billsError: string | null;
+  usage: Usage;
+}
+interface Timing {
+  timed: number;
+  avgMin: number | null;
+  medianMin: number | null;
+  p90Min: number | null;
+  steps: { select: number | null; stock: number | null; cashier: number | null };
+  buckets: { under2: number; to10: number; to30: number; over30: number };
+}
+interface StaffUsage {
+  staff: string;
+  name: string;
+  branch: string | null;
+  sessions: number;
+  bought: number;
+  cancelled: number;
+  open: number;
+  matched: number;
+  bills: number;
+  deviceBills: number;
+  medianMin: number | null;
+}
+interface Usage {
+  timing: Timing;
+  branchTiming: Record<string, Timing>;
+  staff: StaffUsage[];
 }
 
 type Basis = 'all' | 'device';
@@ -270,6 +297,20 @@ export function CoverageDashboard({ user }: { user: MockUser }) {
                 <SessionSplit total={total} />
               </section>
 
+              <section className="cov-card" aria-labelledby="cov-time-title">
+                <header className="cov-card-head">
+                  <h3 id="cov-time-title">เวลาต่อการขาย (จากเปิด session ถึงเปิดบิล)</h3>
+                </header>
+                <TimingPanel usage={report.usage} />
+              </section>
+
+              <section className="cov-card" aria-labelledby="cov-staff-title">
+                <header className="cov-card-head">
+                  <h3 id="cov-staff-title">พนักงานขาย: บิลใน ERP กับการใช้ SES</h3>
+                </header>
+                <StaffTable staff={report.usage.staff} basis={basis} hasBills={!report.billsError} />
+              </section>
+
               <section className="cov-card" aria-labelledby="cov-branch-title">
                 <header className="cov-card-head">
                   <h3 id="cov-branch-title">รายสาขา</h3>
@@ -288,6 +329,136 @@ export function CoverageDashboard({ user }: { user: MockUser }) {
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+const mins = (m: number | null) => (m === null ? '–' : m < 10 ? `${m.toFixed(1)} นาที` : `${Math.round(m)} นาที`);
+
+/** Median and average minutes per sale, the steps in their natural order (one hue, bars on one baseline), and the spread. */
+function TimingPanel({ usage }: { usage: Usage }) {
+  const t = usage.timing;
+  if (!t.timed) return <p className="cov-muted">ยังไม่มีการขายที่มีเวลาเปิดบิลในช่วงนี้</p>;
+  const steps = [
+    { label: 'เปิด session → เลือกสินค้าเสร็จ', value: t.steps.select },
+    { label: 'เลือกเสร็จ → คลังหาเจอ', value: t.steps.stock },
+    { label: 'คลังหาเจอ → แคชเชียร์เปิดบิล', value: t.steps.cashier },
+  ];
+  const top = Math.max(1, ...steps.map((x) => x.value ?? 0));
+  const b = t.buckets;
+  const quick = t.timed ? Math.round((100 * b.under2) / t.timed) : 0;
+  return (
+    <div className="cov-timing">
+      <div className="cov-timing-figs">
+        <div>
+          <span className="cov-label">มัธยฐาน</span>
+          <strong className="cov-tile-value">{mins(t.medianMin)}</strong>
+        </div>
+        <div>
+          <span className="cov-label">เฉลี่ย</span>
+          <strong className="cov-tile-value">{mins(t.avgMin)}</strong>
+        </div>
+        <div>
+          <span className="cov-label">90% เสร็จภายใน</span>
+          <strong className="cov-tile-value">{mins(t.p90Min)}</strong>
+        </div>
+        <div>
+          <span className="cov-label">การขายที่วัดได้</span>
+          <strong className="cov-tile-value">{fmt(t.timed)}</strong>
+        </div>
+      </div>
+      <div className="cov-steps" role="list" aria-label="เวลาเฉลี่ยแต่ละขั้น">
+        {steps.map((x) => (
+          <div className="cov-step" role="listitem" key={x.label}>
+            <span className="cov-step-name">{x.label}</span>
+            <span className="cov-step-bar">
+              <span style={{ width: `${((x.value ?? 0) / top) * 100}%` }} />
+            </span>
+            <span className="cov-step-val">{mins(x.value)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="cov-muted small">
+        &lt; 2 นาที {fmt(b.under2)} · 2–10 นาที {fmt(b.to10)} · 10–30 นาที {fmt(b.to30)} · &gt; 30 นาที {fmt(b.over30)}
+        {quick >= 20 &&
+          ` · ${quick}% จบภายใน 2 นาที: session ส่วนนี้น่าจะเปิดตอนลูกค้าตัดสินใจซื้อแล้ว ไม่ใช่ตอนลูกค้าเดินเข้าร้าน เวลานี้จึงไม่ใช่เวลาบริการจริง`}
+      </p>
+    </div>
+  );
+}
+
+/** Every salesperson on a bill or a session in the range: bills in the ERP against sessions in SES. */
+function StaffTable({ staff, basis, hasBills }: { staff: StaffUsage[]; basis: Basis; hasBills: boolean }) {
+  const [showAll, setShowAll] = useState(false);
+  if (!staff.length) return <p className="cov-muted">ยังไม่มีข้อมูลพนักงานในช่วงนี้</p>;
+  const billsOf = (p: StaffUsage) => (basis === 'all' ? p.bills : p.deviceBills);
+  const rows = [...staff].sort((a, b) => billsOf(b) - billsOf(a) || b.sessions - a.sessions);
+  const nonUsers = rows.filter((p) => p.sessions === 0 && billsOf(p) > 0).length;
+  const shown = showAll ? rows : rows.slice(0, 20);
+  return (
+    <div>
+      {hasBills && nonUsers > 0 && (
+        <p className="cov-muted small" style={{ marginTop: 0 }}>
+          มี {fmt(nonUsers)} คนที่มีบิล{basis === 'device' ? 'ที่มีเครื่อง' : ''}ใน ERP แต่ไม่เปิด SES เลยในช่วงนี้
+        </p>
+      )}
+      <div className="table-responsive">
+        <table className="admin-table cov-table">
+          <thead>
+            <tr>
+              <th>พนักงาน</th>
+              <th>สาขา</th>
+              <th className="num">{basis === 'all' ? 'บิลใน ERP' : 'บิลที่มีเครื่อง'}</th>
+              <th className="num">Session</th>
+              <th className="num">ซื้อจบ</th>
+              <th className="num">ยกเลิก</th>
+              <th className="num">ค้าง</th>
+              <th className="num">บิลผ่าน SES</th>
+              <th>% ผ่าน SES</th>
+              <th className="num">เวลามัธยฐาน</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((p) => {
+              const bills = billsOf(p);
+              return (
+                <tr key={p.staff}>
+                  <td>
+                    <strong>{p.name}</strong> <span className="cov-muted small">{p.staff}</span>
+                    {p.sessions === 0 && bills > 0 && <span className="cov-tag">ไม่ใช้ SES</span>}
+                  </td>
+                  <td>{p.branch ?? '–'}</td>
+                  <td className="num">{hasBills ? fmt(bills) : '–'}</td>
+                  <td className="num">{fmt(p.sessions)}</td>
+                  <td className="num">{fmt(p.bought)}</td>
+                  <td className="num">{fmt(p.cancelled)}</td>
+                  <td className="num">{fmt(p.open)}</td>
+                  <td className="num">{fmt(p.matched)}</td>
+                  <td>
+                    {hasBills && bills > 0 ? (
+                      <div className="cov-share">
+                        <span className="num">{pct(Math.min(p.matched, bills), bills)}</span>
+                        <Meter part={Math.min(p.matched, bills)} whole={bills} label={`${p.name} ผ่าน SES`} thin />
+                      </div>
+                    ) : (
+                      <span className="cov-muted">–</span>
+                    )}
+                  </td>
+                  <td className="num">{mins(p.medianMin)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 20 && (
+        <button type="button" className="cov-more" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'แสดงน้อยลง' : `แสดงทั้งหมด ${fmt(rows.length)} คน`}
+        </button>
+      )}
+      <p className="cov-muted small">
+        บิลนับตามพนักงานขายที่อยู่ในบิล ERP · “บิลผ่าน SES” = บิลของสาขาที่ session ของคนนั้นผูกไว้ (คนที่เปิด session กับคนในบิลอาจไม่ใช่คนเดียวกัน)
+      </p>
     </div>
   );
 }

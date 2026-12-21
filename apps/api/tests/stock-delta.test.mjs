@@ -281,6 +281,7 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       service.snapshotReader = async () => applied;
     });
 
+    let s1Adjusted = -1;
     await t.test('first run: both feeds read from 30 minutes before the snapshot; differences stored', async () => {
       const s = await service.runOnce(now);
       assert.equal(s.stock.requests, 1);
@@ -301,6 +302,8 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
       assert.equal((await row(b2.id, s1.id)).erpDelta, 0, 'C arrived, D left');
       assert.equal((await row(b1.id, s2.id)).erpDelta, 1, 'E received');
       assert.equal((await row(b1.id, s1.id)).erpDeltaBase.getTime(), applied.getTime());
+      assert.ok(s.rowsWritten >= 2, 'D216: the rows whose numbers changed were written');
+      s1Adjusted = s.rowsAdjusted;
       const st = await service.status();
       assert.equal(st.mode, 'shadow');
       assert.equal(st.inUse, false, 'shadow never drives the screen');
@@ -310,9 +313,11 @@ test('a run reads both feeds, keeps the newest per serial, and stores the differ
     await t.test('the next run starts 5 minutes before the end of the last window', async () => {
       requests.length = 0;
       const later = new Date(now.getTime() + 120_000);
-      await service.runOnce(later);
+      const again = await service.runOnce(later);
       const f = new URL(requests[0], 'http://x').searchParams.get('$filter');
       assert.ok(f.includes(`ge ${lit(new Date(now.getTime() - 5 * 60_000))} and _ModificationTimestamp lt ${lit(later)}`));
+      assert.equal(again.rowsWritten, 0, 'D216: nothing changed, so no BranchInventory row is written (or locked)');
+      assert.equal(again.rowsAdjusted, s1Adjusted, 'the same rows still carry a delta');
     });
 
     await t.test('on: staff numbers use the delta while it is fresh', async () => {

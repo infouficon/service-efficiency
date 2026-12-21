@@ -654,7 +654,7 @@ export class ErpSyncService implements OnApplicationBootstrap, OnModuleDestroy {
       this.log.log('ERP sync schedule is empty (manual runs only)');
       return;
     }
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.tick().catch((error: unknown) => this.log.error(`ERP sync check crashed: ${error instanceof Error ? error.message : String(error)}`)), TICK_MS);
     this.timer.unref();
     this.log.log(
       `ERP sync scheduled daily at ${times.map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join(', ')} (Asia/Bangkok)`,

@@ -2873,3 +2873,25 @@ The owner asked for the average time per bill and who uses SES, on the D214 page
    point at, % through SES, median minutes. People with bills and no session are tagged "ไม่ใช้ SES". The person who opened
    the session and the one on the bill may differ, which the page notes.
 3. Same API (`usage` in `GET /api/reports/ses-coverage`), same counted days as D214.
+
+## D216 — The API no longer falls over when a transaction runs long (2026-12-21)
+
+On Saturday 19/12 14:36-14:51 and Sunday 20/12 12:11-12:16, 14:22-14:53, 16:51 and 17:15-17:21 (Bangkok) staff got "ทำรายการไม่สำเร็จ"
+(216 errors), and the API restarted twice (20/12 14:37 and 17:16). Read from the logs and the database (read-only):
+
+- A session transaction (step change, order form) passed Prisma's default 5 s limit (`P2028`). Prisma closes the transaction
+  while its query may still be running on the MySQL connection; that connection then handed other queries the wrong rows
+  (`status` read as a date, `lastSeenAt` read as "sent"), the query engine panicked (31 times) and dropped connections.
+- `FmpService.tick()` read a setting outside its `try`; the timer ignored the rejected promise, Node stopped on the unhandled
+  rejection, and the container restarted, cutting every request in flight.
+- The likely reason a transaction waited 5 s with only 1-5 sessions open: every two minutes the stock delta (D209) reset
+  `erpDelta` on every BranchInventory row of the snapshot and cleared stale ones in one transaction. The table has no index
+  on `erpAsOf`, so both statements scanned and locked the whole table, and a step that takes goods off the shelf or puts them
+  back waited behind it (D213 had just let that transaction run up to 30 s). Not proven: the SES database user cannot see
+  lock waits (`PROCESS`, `performance_schema`).
+
+1. The delta reads the rows first (a plain read, no locks) and writes only the rows whose numbers change, each by primary key.
+   A quiet run writes nothing (`rowsWritten` in the summary).
+2. Interactive transactions default to `maxWait` 10 s and `timeout` 15 s (`PrismaService`); those that name their own keep them.
+3. Every timer (FileMaker push, warroom sync, stock delta, ERP sync) catches and logs a failed run; the process logs an unhandled
+   rejection instead of stopping.

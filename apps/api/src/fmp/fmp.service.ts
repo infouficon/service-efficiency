@@ -399,9 +399,9 @@ export class FmpService implements OnApplicationBootstrap, OnModuleDestroy {
       this.log.log('FileMaker push configured; worker off (FMP_WORKER_INTERVAL_SECONDS=0): sends only on request');
       return;
     }
-    this.timer = setInterval(() => void this.tick(), seconds * 1000);
+    this.timer = setInterval(() => void this.tick().catch((error: unknown) => this.log.error(`FileMaker push round crashed: ${error instanceof Error ? error.message : String(error)}`)), seconds * 1000);
     this.timer.unref();
-    this.first = setTimeout(() => void this.tick(), 5_000);
+    this.first = setTimeout(() => void this.tick().catch((error: unknown) => this.log.error(`FileMaker push round crashed: ${error instanceof Error ? error.message : String(error)}`)), 5_000);
     this.first.unref();
     for (const target of ['PRODUCTION', 'UAT'] as const) {
       const cfg = this.cfg(target);

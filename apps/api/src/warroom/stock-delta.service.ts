@@ -334,6 +334,8 @@ export interface DeltaSummary {
   counted: number;
   skipped: number;
   rowsAdjusted: number;
+  /** D216: rows whose stored delta really changed this run (the only rows written) */
+  rowsWritten?: number;
   unitsAdded: number;
   unitsRemoved: number;
   note?: string;
@@ -423,7 +425,7 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
       this.log.warn('STOCK_DELTA is set but WARROOM_DATABASE_URL / ERP_ODATA_* / WARROOM_STOCK_MODE are not: not running');
       return;
     }
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.tick().catch((error: unknown) => this.log.error(`stock delta run crashed: ${error instanceof Error ? error.message : String(error)}`)), TICK_MS);
     this.timer.unref();
     this.log.log(`Stock delta: mode=${this.mode()}, every ${this.minutes()} min`);
   }
@@ -610,27 +612,36 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
     summary.counted = adj.counted;
     summary.skipped = adj.skipped;
 
-    const writes = [...adj.byKey].map(([k, v]) => {
-      const [branchId, skuId] = k.split('\u0000');
-      return { branchId, skuId, v };
+    const wanted = new Map<string, number>(adj.byKey);
+    // D216: BranchInventory has no index on erpAsOf, so the old "reset every row, then set the changed ones" statements scanned and
+    // locked the whole table inside the transaction every two minutes, and the shop's own steps (taking goods off the shelf, the
+    // order form) waited behind them until Prisma's 5 s limit. Now a plain read (no locks) finds the rows whose numbers really
+    // change, and only those are written, each by primary key.
+    const rows = await this.prisma.branchInventory.findMany({
+      where: { OR: [{ erpAsOf: applied }, { erpDeltaBase: { not: null } }] },
+      select: { id: true, branchId: true, skuId: true, erpAsOf: true, erpDelta: true, erpDeltaBase: true },
     });
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        UPDATE BranchInventory SET erpDelta = 0, erpDeltaBase = ${applied} WHERE erpAsOf = ${applied}`;
-      await tx.$executeRaw`
-        UPDATE BranchInventory SET erpDelta = NULL, erpDeltaBase = NULL
-         WHERE erpDeltaBase IS NOT NULL AND (erpAsOf IS NULL OR erpAsOf <> ${applied})`;
-      for (const w of writes) {
-        const n = await tx.$executeRaw`
-          UPDATE BranchInventory SET erpDelta = ${w.v}
-           WHERE branchId = ${w.branchId} AND skuId = ${w.skuId} AND erpAsOf = ${applied}`;
-        if (n > 0) {
-          summary.rowsAdjusted += 1;
-          if (w.v > 0) summary.unitsAdded += w.v;
-          else summary.unitsRemoved -= w.v;
-        }
+    const changes: { id: string; erpDelta: number | null; erpDeltaBase: Date | null }[] = [];
+    for (const row of rows) {
+      const current = row.erpAsOf?.getTime() === applied.getTime();
+      const v = current ? (wanted.get(`${row.branchId}\u0000${row.skuId}`) ?? 0) : null;
+      if (current && v !== 0 && v !== null) {
+        summary.rowsAdjusted += 1;
+        if (v > 0) summary.unitsAdded += v;
+        else summary.unitsRemoved -= v;
       }
-    }, TX_OPTIONS);
+      const base = current ? applied : null;
+      if (row.erpDelta === v && (row.erpDeltaBase?.getTime() ?? null) === (base?.getTime() ?? null)) continue;
+      changes.push({ id: row.id, erpDelta: v, erpDeltaBase: base });
+    }
+    summary.rowsWritten = changes.length;
+    if (changes.length) {
+      await this.prisma.$transaction(async (tx) => {
+        for (const c of changes) {
+          await tx.$executeRaw`UPDATE BranchInventory SET erpDelta = ${c.erpDelta}, erpDeltaBase = ${c.erpDeltaBase} WHERE id = ${c.id}`;
+        }
+      }, TX_OPTIONS);
+    }
     return summary;
   }
 

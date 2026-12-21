@@ -1226,9 +1226,9 @@ export class WarroomSyncService
       );
       return;
     }
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.tick().catch((error: unknown) => this.log.error(`warroom sync check crashed: ${error instanceof Error ? error.message : String(error)}`)), TICK_MS);
     this.timer.unref();
-    this.first = setTimeout(() => void this.tick(), FIRST_TICK_MS);
+    this.first = setTimeout(() => void this.tick().catch((error: unknown) => this.log.error(`warroom sync check crashed: ${error instanceof Error ? error.message : String(error)}`)), FIRST_TICK_MS);
     this.first.unref();
     this.log.log(
       `Warroom sync: mode=${this.mode()}, checks for a newer snapshot every ${this.intervalMinutes()} min`,

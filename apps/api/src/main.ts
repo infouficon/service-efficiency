@@ -4,7 +4,7 @@ import { createApplication } from './bootstrap';
 // D216: a stray rejected promise (a timer's database call during a connection outage) is logged instead of stopping the process.
 // On 2026-12-20 one such rejection in the FileMaker timer restarted the whole API twice during shop hours.
 process.on('unhandledRejection', (reason) => {
-  Logger.error(`Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`, 'Process');
+  Logger.error(`Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`, undefined, 'Process');
 });
 
 async function bootstrap(): Promise<void> {

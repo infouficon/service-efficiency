@@ -638,7 +638,13 @@ export class StockDeltaService implements OnApplicationBootstrap, OnModuleDestro
     if (changes.length) {
       await this.prisma.$transaction(async (tx) => {
         for (const c of changes) {
-          await tx.$executeRaw`UPDATE BranchInventory SET erpDelta = ${c.erpDelta}, erpDeltaBase = ${c.erpDeltaBase} WHERE id = ${c.id}`;
+          // the row is written only if its snapshot is still the one read above (a sync may have moved it since)
+          if (c.erpDeltaBase)
+            await tx.$executeRaw`UPDATE BranchInventory SET erpDelta = ${c.erpDelta}, erpDeltaBase = ${c.erpDeltaBase}
+               WHERE id = ${c.id} AND erpAsOf = ${applied}`;
+          else
+            await tx.$executeRaw`UPDATE BranchInventory SET erpDelta = NULL, erpDeltaBase = NULL
+               WHERE id = ${c.id} AND (erpAsOf IS NULL OR erpAsOf <> ${applied})`;
         }
       }, TX_OPTIONS);
     }

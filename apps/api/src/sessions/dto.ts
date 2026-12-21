@@ -7,6 +7,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -262,6 +263,42 @@ export class SessionPaymentDetailDto {
   installmentMonths?: number;
 }
 
+/** D206: what STAFF noted for one On top (reference-details.ts). */
+export class OntopDetailDto {
+  @IsString()
+  @MaxLength(64)
+  name!: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999)
+  amount?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tradeInRef?: string | null;
+}
+
+/** D206: what STAFF noted for one points card (reference-details.ts). */
+export class PointDetailDto {
+  @IsString()
+  @MaxLength(64)
+  card!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  memberNo?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99_999_999)
+  burned?: number | null;
+}
+
 export class UpdateSelectionDto {
   @IsOptional()
   @ValidateIf((_obj, val) => val !== undefined && val !== null && val !== '')
@@ -345,6 +382,49 @@ export class UpdateSelectionDto {
   @IsOptional()
   @IsArray()
   recommendationRecords?: Record<string, unknown>[];
+
+  /** SES-55 / D205: what the customer pays, in baht; `null` clears it. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999)
+  paidAmount?: number | null;
+
+  /** D206: amount and trade-in number per On top picked; `null` clears them, left out they stay. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => OntopDetailDto)
+  ontopDetails?: OntopDetailDto[] | null;
+
+  /** D206: membership number and points burned per points card; `null` clears them, left out they stay. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PointDetailDto)
+  pointDetails?: PointDetailDto[] | null;
+
+  /**
+   * D205 single boxes, replaced by the lists above. Still accepted (and ignored) so a page opened before 1.0.21 can keep
+   * saving instead of failing validation until it is reloaded.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  ontopAmount?: number | null;
+
+  @IsOptional()
+  @IsString()
+  tradeInRef?: string | null;
+
+  @IsOptional()
+  @IsString()
+  memberNo?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  burnedPoints?: number | null;
 }
 
 export class ReportStockMissingDto {

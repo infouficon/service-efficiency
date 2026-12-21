@@ -179,7 +179,7 @@ test('Mac attributes: warroom\'s capacity is the RAM, so the storage is read fro
     storage: null,
     display: 'Standard Glass',
   });
-  assert.equal(wr.colorOf('1TB'), '1TB', 'never empty');
+  assert.equal(wr.colorOf('1TB'), null, 'D211: a capacity alone is no colour (the name is read instead)');
   assert.equal(wr.colorOf(null), null);
   assert.notEqual(wr.fingerprint(10, 5), wr.fingerprint(11, 5));
   assert.ok(Number.isInteger(wr.CATALOG_RULES_VERSION), 'the rules version is part of every run slot');
@@ -231,7 +231,7 @@ test('catalog: Mac variants share one model, with RAM and capacity of their own;
 });
 
 test('iPad specifications: connectivity parsed (Wi-Fi vs Cellular), model name stripped, single merged model (D142)', () => {
-  assert.equal(wr.CATALOG_RULES_VERSION, 11);
+  assert.equal(wr.CATALOG_RULES_VERSION, 13);
   assert.equal(wr.connectivityOf('iPad Air 11 M3 Wi-Fi 256GB'), 'Wi-Fi');
   assert.equal(wr.connectivityOf('iPad Air 11 M3 Wi-Fi + Cellular 256GB'), 'Wi-Fi + Cellular');
   assert.equal(wr.connectivityOf('iPad Pro 13 WiFi 1TB'), 'Wi-Fi');
@@ -293,6 +293,16 @@ test('Watch specifications: canonical series model, case material, color, size, 
 
   assert.equal(wr.watchColorOf('Space Grey Aluminium Case Navy Blue SB - S/M'), 'Space Grey');
   assert.equal(wr.watchColorOf('Jet Black Aluminium Case with Black Sport Band - M/L'), 'Jet Black');
+  // D208: Series 12 names as warroom has them (SES-57)
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 46mm Dark Bronze Aluminium Case Olive SB - M/L'), 'Dark Bronze');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 46mm Dark Bronze Alu Case Dark Bronze Milanese L -'), 'Dark Bronze');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS + Cell 46mm Night Blue Ceramic Case Navy Blue SB -'), 'Night Blue');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS 42mm Light Gold Aluminium Case Sand SB - S/M'), 'Light Gold');
+  assert.equal(wr.watchColorOf('Watch S 12 GPS + Cell 46mm Radiant Gold Ti Case Radiant Gold MIL L - S'), 'Radiant Gold');
+  assert.equal(wr.watchColorOf('Watch Series 12 GPS + Cell 46mm Natural Ti Case Natural Milanese L - M'), 'Natural');
+  assert.equal(wr.caseMaterialOf('Watch Series 12 GPS + Cell 46mm Black Alu Case Black SB - M/L'), 'Aluminium');
+  assert.equal(wr.caseMaterialOf('Watch S 12 GPS + Cell 46mm Radiant Gold Ti Case Radiant Gold MIL L - S'), 'Titanium');
+  assert.equal(wr.caseMaterialOf('Watch Series 12 GPS 42mm Black Aluminium Case Black SB - S/M'), 'Aluminium');
 
   assert.equal(
     wr.watchBandOf('Watch Series 12 GPS 42mm Space Grey Aluminium Case Navy Blue SB - S/M) · 42mm · GPS'),
@@ -1801,6 +1811,38 @@ test('warroom sync: shadow then on, availability, guards, against real databases
       },
     );
 
+    await t.test('D211: an ERP-made SKU the snapshot does not hold gets its colour tidied; ADMIN\'s colour and accessories stay', async () => {
+      process.env.WARROOM_STOCK_MODE = 'on';
+      const mk = async (sku, category, name, color, o = {}) => {
+        const p = await db.product.create({
+          data: {
+            category,
+            name: `${prefix} ${category} absent`,
+            erpManaged: true,
+            models: { create: { name: `${prefix} ${sku}`, erpManaged: true, skus: { create: { sku, name, erpManaged: true, color, ...o } } } },
+          },
+          include: { models: { include: { skus: true } } },
+        });
+        created.skuIds.push(p.models[0].skus[0].id);
+      };
+      const A = part('ABS1');
+      const B = part('ABS2');
+      const C = part('ABS3');
+      const D = part('ABS4');
+      await mk(A, 'Mac', 'Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB (Late 2024)', '(Late 2024)', { attributes: { color: '(Late 2024)', storage: '16GB' } });
+      await mk(B, 'HomePod', 'HomePod mini 2 - Midnight', null);
+      await mk(C, 'iPad', 'iPad Air 11 M4 Wi-Fi 128GB - Blue (Early 2026)', 'Blue (Early 2026)', { colorOverride: true });
+      await mk(D, 'Accessories', 'AirTag Loop - White', null);
+      const res = await run();
+      assert.equal(res.data.ok, true, res.data.error);
+      const color = async (sku) => (await db.productSku.findUnique({ where: { sku } })).color;
+      assert.equal(await color(A), 'Silver', 'the year goes, SLV gives the colour');
+      assert.deepEqual((await db.productSku.findUnique({ where: { sku: A } })).attributes, { color: 'Silver', storage: '16GB' }, 'the picker reads attributes.color');
+      assert.equal(await color(B), 'Midnight', 'from the name');
+      assert.equal(await color(C), 'Blue (Early 2026)', 'a colour ADMIN set stays');
+      assert.equal(await color(D), null, 'accessories keep none');
+    });
+
     await t.test('mode off refuses manual runs', async () => {
       process.env.WARROOM_STOCK_MODE = 'off';
       assert.equal(
@@ -1856,4 +1898,62 @@ test('warroom sync: shadow then on, availability, guards, against real databases
     await stub.end().catch(() => undefined);
     await app.close();
   }
+});
+
+test('D211: colours lose the release period, region, keyboard and adapter; the name gives one when the field has none', () => {
+  assert.equal(wr.colorOf('Blue (Early 2026)'), 'Blue');
+  assert.equal(wr.colorOf('Space Black (Late 2025)'), 'Space Black');
+  assert.equal(wr.colorOf('\u200b Space Grey (Early 2026)'), 'Space Grey', 'invisible characters go too');
+  assert.equal(wr.colorOf('Silver - Eng'), 'Silver');
+  assert.equal(wr.colorOf('Blush - Eng'), 'Blush');
+  assert.equal(wr.colorOf('Midnight 70W Adapter'), 'Midnight');
+  assert.equal(wr.colorOf('Space Black 96W'), 'Space Black');
+  assert.equal(wr.colorOf('(Late 2024)'), null, 'a year alone is no colour');
+  assert.equal(wr.colorOf('- THA (Early 2021)'), null);
+  assert.equal(wr.colorOf('512GB SSD'), null);
+  assert.equal(wr.colorOf('1TB SSD - Space Black'), 'Space Black', 'D80 still holds');
+
+  assert.equal(wr.nameColorOf('HomePod', 'Apple MQJ73TH/A HomePod - Midnight'), 'Midnight');
+  assert.equal(wr.nameColorOf('HomePod', 'HomePod mini 2 (RED) - Red'), 'Red');
+  assert.equal(wr.nameColorOf('AirPods', 'AirPods Max 2 - Blue'), 'Blue');
+  assert.equal(wr.nameColorOf('AirPods', 'AirPods 4 with Active Noise Cancellation'), null);
+  assert.equal(wr.nameColorOf('Mac', 'MacBook Air M4 13.6 SLV/10C CPU/10C GPU/16GB/512GB-THA (Early 2025)'), 'Silver');
+  assert.equal(wr.nameColorOf('Mac', 'Macbook Air 15.3 SPG /M2 Chip 8C CPU/ 10C GPU/8GB/256GB-THA (Mid 2023)'), 'Space Grey');
+  assert.equal(wr.nameColorOf('Mac', 'MacBook Air M2 13 STL/8CCPU/8CGPU/16GB/256GB (Late 2024)'), 'Starlight');
+  assert.equal(wr.nameColorOf('Mac', 'Macbook Air M2 13.6 MDN/8C CPU/10C GPU/8GB/512GB-THA (Mid 2022)'), 'Midnight');
+  assert.equal(wr.nameColorOf('Mac', 'MBP M4 14 SB/10CCPU/10CGPU/16GB/1TB (Late 2024)'), 'Space Black');
+  assert.equal(wr.nameColorOf('iPad', 'Watch band Sand SB - S/M'), null, 'SB is a Mac colour code only');
+  assert.equal(wr.nameColorOf('Mac', 'Mac mini M6 chip with 12CCPU 12CGPU 16GB 256GB SSD'), 'Silver', 'Mac mini is silver only');
+  assert.equal(wr.nameColorOf('Mac', 'Mac Studio M5 Ultra chip 30CCPU 64CGPU 256GB, 1TB'), 'Silver');
+  assert.equal(wr.nameColorOf('Apple TV', 'TV 4K WiFi 64GB  (Late 2022)'), null);
+  assert.equal(wr.nameColorOf('iPhone', 'iPhone 17 Pro Max 256GB Cosmic Orange'), 'Cosmic Orange', 'the longer name first');
+
+  assert.deepEqual(wr.macSizesOf('Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB (Late 2024)'), { memory: '16GB', storage: '512GB' });
+  assert.deepEqual(wr.macSizesOf('Mac Studio M5 Max chip with 18CCPU 40CGPU 128GB 2TB'), { memory: '128GB', storage: '2TB' });
+  assert.deepEqual(wr.macSizesOf('MacBook Air M5 13 inch 10CCPU 8CGPU 16GB 512GB Midnight 70W Adapter'), { memory: '16GB', storage: '512GB' });
+  assert.equal(wr.macSizesOf('Mac mini M4'), null);
+
+  const row = (partNo, o) => ({
+    branchCode: 'B', partNo, upc: null, capacity: null, color: null, ready: 1, transfer: 0, snapshotAt: new Date(), ...o,
+  });
+  const { items } = wr.buildCatalog([
+    row('MGHJ4TH/A', { cat: 'Apple Accy', subcat: 'Headphones and Speakers', subsubcat: 'Speakers', productName: 'HomePod mini 2 - Midnight' }),
+    row('MH314TH/A', { cat: 'iPad', subcat: 'iPad Air 11 M4', subsubcat: 'iPad Air 11 M4 Wi-Fi 128GB', productName: 'iPad Air 11 M4 Wi-Fi 128GB - Blue (Early 2026)', capacity: '128GB', color: 'Blue (Early 2026)' }),
+    row('Z1L600029', { cat: 'Mac', subcat: 'MacBook Air', subsubcat: 'MacBook Air M5 13.6 Ram 16 512GB', productName: 'MacBook Air M5 13 inch 10CCPU 8CGPU 16GB 512GB Midnight 70W Adapter', capacity: '16GB', color: 'Midnight 70W Adapter' }),
+    row('MU9E3TH/A', { cat: 'Mac', subcat: 'Mac mini', subsubcat: 'Mac mini M4', productName: 'Mac mini M4 SLV/10CCPU/10CGPU/16GB/512GB (Late 2024)', capacity: '16GB', color: '(Late 2024)' }),
+    row('MHQK4TH/A', { cat: 'Mac', subcat: 'Mac mini', subsubcat: 'Mac mini M6', productName: 'Mac mini M6 chip with 12CCPU 12CGPU 16GB 256GB SSD', capacity: '16GB', color: '256GB SSD' }),
+    row('MX4F2FE/A', { cat: 'Apple Accy', subcat: 'Device Protectors for Apple Devices', subsubcat: 'AirTag Case', productName: 'AirTag Loop - White' }),
+  ]);
+  const by = Object.fromEntries(items.map((i) => [i.partNo, i]));
+  assert.equal(by['MGHJ4TH/A'].color, 'Midnight', 'HomePod: from the name');
+  assert.equal(by['MH314TH/A'].color, 'Blue');
+  assert.equal(by['Z1L600029'].color, 'Midnight');
+  assert.equal(by['Z1L600029'].memory, '16GB');
+  assert.equal(by['Z1L600029'].storage, '512GB');
+  assert.equal(by['MU9E3TH/A'].color, 'Silver', 'SLV in the name');
+  assert.equal(by['MU9E3TH/A'].memory, '16GB', 'no "Ram": the first size of the name');
+  assert.equal(by['MU9E3TH/A'].storage, '512GB', 'not the 16GB of the capacity column');
+  assert.equal(by['MHQK4TH/A'].color, 'Silver', 'not "256GB"');
+  assert.equal(by['MHQK4TH/A'].storage, '256GB');
+  assert.equal(by['MX4F2FE/A'].color, null, 'accessories keep no colour from the name');
 });

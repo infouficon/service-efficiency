@@ -23,6 +23,7 @@ import {
   receiptTypeLabel,
 } from './workflow';
 import { formatDisplayPhone } from '../../utils/phone';
+import { referenceNotes } from '../../utils/referenceNotes';
 
 interface SummaryProps {
   session: MockSession;
@@ -364,6 +365,12 @@ export function Summary({
                 </span>
               </div>
             )}
+            {referenceNotes(s).map((note) => (
+              <div className="info-item-row" key={note.label}>
+                <span className="info-item-label">{note.label}:</span>
+                <span className="info-item-value">{note.value}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

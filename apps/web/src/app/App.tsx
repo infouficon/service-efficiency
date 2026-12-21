@@ -24,6 +24,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ClipboardCheck,
+  BarChart3,
 } from 'lucide-react';
 import { Button, Notice } from '../components/ui';
 import type { AppView, MockSession, MockUser } from '../types/session';
@@ -35,10 +36,12 @@ import { SurveyWorkspace } from '../features/survey/SurveyWorkspace';
 import { ProductWorkspace } from '../features/products/ProductWorkspace';
 import { SessionLogsWorkspace } from '../features/logs/SessionLogsWorkspace';
 import { AdminHub, type AdminSubView } from '../features/admin/AdminHub';
+import { CoverageDashboard } from '../features/dashboard/CoverageDashboard';
 import {
   fetchSessionsApi,
   acknowledgeManagerAlertApi,
 } from '../services/sessionApi';
+import { openChangeStream } from '../services/changeStream';
 import {
   isToday,
   getSessionMissingDescription,
@@ -48,6 +51,12 @@ import {
   needsStockAck,
 } from '../features/session/workflow';
 import { playAlertBeep } from '../utils/beep';
+import {
+  canSwitchBranchScope,
+  inBranchScope,
+  seesAllBranches,
+  sessionListBranch,
+} from '../utils/branchScope';
 
 function parseHashView(hash: string): AppView | null {
   const clean = hash.replace(/^#\/?/, '');
@@ -59,6 +68,7 @@ function parseHashView(hash: string): AppView | null {
     'stock',
     'surveys',
     'logs',
+    'dashboard',
     'products',
     'admin',
   ];
@@ -76,7 +86,7 @@ function isViewAllowed(v: AppView, u: MockUser): boolean {
     );
   if (v === 'products')
     return u.roles.includes('ADMIN') || u.roles.includes('MANAGER');
-  if (v === 'admin')
+  if (v === 'admin' || v === 'dashboard')
     return u.roles.includes('ADMIN') || u.roles.includes('MANAGER');
   return true; // 'logs' is accessible
 }
@@ -116,6 +126,9 @@ export function App({
   );
   const [adminSubView, setAdminSubView] = useState<AdminSubView>('users');
   const [sessions, setSessions] = useState<MockSession[]>([]);
+  // D204: ADMIN with a home branch opens on that branch and can switch to every branch (see utils/branchScope.ts)
+  const [viewAllBranches, setViewAllBranches] = useState(false);
+  const allBranches = seesAllBranches(user, viewAllBranches);
   const [view, setView] = useState<AppView>(() => getInitialView(user));
   const [notice, setNotice] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -169,8 +182,7 @@ export function App({
         return;
       }
       try {
-        const branchFilter = isAdmin ? undefined : user.branchCode;
-        const data = await fetchSessionsApi(branchFilter);
+        const data = await fetchSessionsApi(sessionListBranch(user, allBranches));
         if (mounted) {
           setSessions((prev) => {
             return data.map((serverS) => {
@@ -214,13 +226,40 @@ export function App({
       }
     };
 
-    loadSessions();
-    const timer = setInterval(loadSessions, 4000);
+    // SES-60: refresh the moment the server says something changed; the poll is a safety net (4 s while the line is down,
+    // 15 s while it is up). A change that arrives during a load asks for one more load right after it, never a pile of them.
+    let loading = false;
+    let again = false;
+    const refresh = async () => {
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      try {
+        await loadSessions();
+      } finally {
+        loading = false;
+      }
+      if (again && mounted) {
+        again = false;
+        void refresh();
+      }
+    };
+    let timer: ReturnType<typeof setInterval>;
+    const poll = (open: boolean) => {
+      clearInterval(timer);
+      timer = setInterval(refresh, open ? 15000 : 4000);
+    };
+    poll(false);
+    const closeStream = openChangeStream(refresh, poll);
+    void refresh();
     return () => {
       mounted = false;
       clearInterval(timer);
+      closeStream();
     };
-  }, [user.branchCode, user.roles]);
+  }, [user.branchCode, user.roles, allBranches]);
 
   // Permission checks
   const canAccessStaff = user.roles.includes('STAFF');
@@ -232,10 +271,9 @@ export function App({
 
   // Queue counts for badges
   const currentBranchCode = user.branchCode ?? '';
-  const branchSessions = sessions.filter((s) => {
-    if (user.roles.includes('ADMIN')) return true;
-    return Boolean(currentBranchCode) && s.branchCode === currentBranchCode;
-  });
+  const branchSessions = sessions.filter((s) =>
+    inBranchScope(s, allBranches, currentBranchCode),
+  );
 
   const stockPendingCount = branchSessions.filter(
     (s) =>
@@ -446,6 +484,16 @@ export function App({
           >
             <ClipboardList size={18} /> <span>ประวัติการทำรายการ</span>
           </button>
+
+          {canAccessAdmin && (
+            <button
+              className={view === 'dashboard' ? 'nav-active' : ''}
+              onClick={() => handleSelectView('dashboard')}
+              title="Dashboard การใช้งาน SES"
+            >
+              <BarChart3 size={18} /> <span>Dashboard</span>
+            </button>
+          )}
 
           {canAccessProducts && (
             <div>
@@ -705,8 +753,18 @@ export function App({
             )}
             <span className="branch-tag">
               <Building2 size={15} />
-              <span>{user.branch}</span>
+              <span>{allBranches ? 'ทุกสาขา' : user.branch}</span>
             </span>
+            {canSwitchBranchScope(user) && (
+              <label className="branch-scope-switch">
+                <input
+                  type="checkbox"
+                  checked={viewAllBranches}
+                  onChange={(e) => setViewAllBranches(e.target.checked)}
+                />
+                <span>ดูทุกสาขา</span>
+              </label>
+            )}
           </div>
 
           <div className="user">
@@ -892,6 +950,7 @@ export function App({
             <StaffWorkspace
               user={user}
               sessions={sessions}
+              allBranches={allBranches}
               onAddSession={handleAddSession}
               onUpdateSession={handleUpdateSession}
             />
@@ -901,6 +960,7 @@ export function App({
             <StockWorkspace
               user={user}
               sessions={sessions}
+              allBranches={allBranches}
               onUpdateSession={handleUpdateSession}
             />
           )}
@@ -925,9 +985,12 @@ export function App({
             <SessionLogsWorkspace
               user={user}
               sessions={sessions}
+              allBranches={allBranches}
               onUpdateSession={handleUpdateSession}
             />
           )}
+
+          {view === 'dashboard' && canAccessAdmin && <CoverageDashboard user={user} />}
 
           {view === 'admin' && canAccessAdmin && (
             <AdminHub

@@ -4,6 +4,7 @@ import { Printer } from 'lucide-react';
 import { Button } from '../../components/ui';
 import type { MockSession } from '../../types/session';
 import { qrCode } from '../../utils/qr';
+import { referenceNotes } from '../../utils/referenceNotes';
 import { formatPaymentLabel, itemName } from './workflow';
 
 /**
@@ -58,6 +59,7 @@ export function ReceiptSheet({
     s.ontop.length > 0 ? `Ontop: ${s.ontop.join(', ')}` : '',
     s.points.length > 0 ? `สะสมแต้ม: ${s.points.join(', ')}` : '',
     s.burnPoints.length > 0 ? `ตัดแต้ม: ${s.burnPoints.join(', ')}` : '',
+    ...referenceNotes(s).map((n) => `${n.label}: ${n.value}`),
   ].filter(Boolean);
   return (
     <div className="receipt-print-root" aria-hidden="true">
@@ -68,7 +70,7 @@ export function ReceiptSheet({
         )}
         <hr />
         <p className="receipt-center receipt-title">ใบเสร็จรับสินค้า</p>
-        <p className="receipt-center receipt-note">(สรุปรายการ ไม่แสดงราคา)</p>
+        <p className="receipt-center receipt-note">(สรุปรายการ)</p>
         <p className="receipt-queue">{session.queue}</p>
         <p className="receipt-row">
           <span>วันที่</span>

@@ -30,6 +30,20 @@ ERP (FileMaker) ──5×/day──▶ warroom Postgres: mart.stock_mv ──rea
 `erpAsOf` is `max(snapshot_at)` of `stock_mv`: the last time a stock row changed in warroom (unchanged rows are dropped as duplicates),
 so it can be somewhat older than the real pull; that errs on the safe side (see H-32).
 
+## Between snapshots: the stock delta (D209)
+
+`apps/api/src/warroom/stock-delta.service.ts`, tests `apps/api/tests/stock-delta.test.mjs`. Every `STOCK_DELTA_MINUTES` (2) SES reads the
+rows FileMaker changed since its last read in `ProductStore_detail` and `POS_front_sale_detail` (`_ModificationTimestamp` windows,
+literal `$`, 500 per page, one request at a time shared with the serial check), keeps each serial's newest state in `ErpStockUnit` and
+stores per branch and SKU the difference to the snapshot (`BranchInventory.erpDelta`, measured against `erpDeltaBase`). `STOCK_DELTA`:
+`off` / `shadow` (stored, not shown to staff) / `on` (`availableUnits` uses `erpReady + erpDelta` while it is fresh, see D209 for every
+rule). Status: `GET /api/admin/warroom-sync/delta`; run now: `POST /api/admin/warroom-sync/delta/run` (ADMIN). The state row
+`ErpStockDeltaState` (id 1) holds each feed's window, how far both are complete (`readUpTo`), the lock and the last run. A stock window
+holding more than 5,000 rows (FileMaker's batch re-stamped the whole table on 2026-12-16 at 05:02) is read in narrowing time slices
+(`stockSliceUntil`, `stockSliceMs`) and a one-minute slice still that full is skipped (`stockSkippedTo`, log `skipped …`); bill windows are
+never skipped (D210). The bill feed only asks for lines created after the snapshot minus 30 minutes
+(`_CreationTimestamp ge …`, D212): FileMaker re-stamps old bill lines by the ten thousand.
+
 ## Serial-number lookup (D93)
 
 `GET /api/admin/warroom-sync/serials?branch=IS-TM&part=MK2H4ZP/A` (ADMIN, read-only, ≤ 20 rows) shows what `mart.stock_current` holds per
@@ -70,6 +84,10 @@ A category is a row of `Category` (Admin → หมวดหมู่สิน�
 - Category from the ERP `product_cat` (fallback to `product_subcat` only if `product_cat` is empty), see *Categories* above.
 - Product = `product_subcat`, Model = `product_subsubcat` or the same name, SKU name = ERP product name without the "Apple <part>"
   prefix, colour and storage from warroom's parsed `color` / `capacity`. Only parts that some SES branch stocks are created.
+  D211: the colour loses the release period / region / keyboard / adapter warroom leaves in it ("Blue (Early 2026)", "Silver - Eng",
+  "Midnight 70W Adapter"); a device whose field holds no colour takes the one in its name (`nameColorOf`, Mac codes SLV/SPG/STL/MDN/SB,
+  Mac mini and Mac Studio = Silver); a Mac name without "Ram" gives memory and storage (`macSizesOf`); ERP-made SKUs the snapshot does
+  not hold are tidied by every run in mode `on` (`tidyAbsentColours`, never a colour ADMIN set, never accessories).
 - Existing hand-made products/models are reused by (category, name) and never renamed; SKUs are matched by part number; only
   `erpManaged` rows are updated; the sync never touches `active`. The sync never deletes anything (only the ADMIN clear action does, D73).
 - In mode `on`, `erpManaged` product/model/SKU names, codes, colours, storage and category are read-only in the admin UI and API

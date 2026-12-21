@@ -14,6 +14,7 @@ import { OriginGuard } from '../accounts/accounts.controller';
 import { AccountsService } from '../accounts/accounts.service';
 import { WarroomSyncService } from './warroom-sync.service';
 import { SerialCheckService } from './serial-check.service';
+import { StockDeltaService } from './stock-delta.service';
 
 /** A flag must be exactly true/false: anything else must not silently turn a dry run into a real run. */
 function flag(name: string, value: unknown): boolean {
@@ -29,6 +30,7 @@ export class WarroomController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly sync: WarroomSyncService,
+    private readonly delta: StockDeltaService,
   ) {}
 
   private async admin(req: Request) {
@@ -42,6 +44,25 @@ export class WarroomController {
   async status(@Req() req: Request) {
     await this.admin(req);
     return this.sync.status();
+  }
+
+  /** D209: the stock delta between warroom snapshots: mode, how far FileMaker has been read, the last run. */
+  @Get('delta')
+  async deltaStatus(@Req() req: Request) {
+    await this.admin(req);
+    return this.delta.status();
+  }
+
+  /**
+   * D209: one stock delta run now (same guards as the schedule: one FileMaker request at a time, 10 s, no retry). Refused around
+   * warroom's pulls; `ran: false` when another run holds the lock.
+   */
+  @Post('delta/run')
+  async deltaRun(@Req() req: Request) {
+    await this.admin(req);
+    if (this.delta.mode() === 'off') throw new BadRequestException('STOCK_DELTA ปิดอยู่ (off)');
+    const summary = await this.delta.runNow();
+    return { ran: summary !== null, summary, status: await this.delta.status() };
   }
 
   /**

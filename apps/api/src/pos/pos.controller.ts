@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
@@ -25,6 +26,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { keySource, type FmpTarget } from '../fmp/fmp.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { PosBillDto } from './dto';
 
@@ -70,7 +72,10 @@ export class PosKeyGuard implements CanActivate {
 @Controller('integrations/pos')
 @UseGuards(PosKeyGuard)
 export class PosController {
-  constructor(private readonly sessions: SessionsService) {}
+  constructor(
+    private readonly sessions: SessionsService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** The orders of a branch (`branch` = branch code) that have reached the cashier and are not billed; `queue` narrows to one queue number. */
   @ApiOperation({
@@ -111,6 +116,17 @@ export class PosController {
   orders(@Query('branch') branch?: string, @Query('queue') queue?: string) {
     if (!branch?.trim()) throw new BadRequestException('branch is required');
     return this.sessions.posOrders(branch.trim(), queue?.trim());
+  }
+
+  /** SES-60: a line that says `changed` the moment any order changes, so U•POS reads `orders` then instead of waiting for its timer. */
+  @ApiOperation({
+    summary: 'Server-sent events: an order changed',
+    description:
+      'text/event-stream. `event: changed` (no data) after any write in SES; `: ping` comments every 15 s; the server closes the line every 10 minutes, the client re-connects (EventSource does it by itself). On `changed`, call `GET orders` again. A tab in the background keeps receiving it, unlike a timer.',
+  })
+  @Get('events')
+  events(@Res() res: Response) {
+    this.realtime.stream(res);
   }
 
   /** U•POS opened the bill of an order: records its number and real time, and moves the order on to BILL_OPENED. */

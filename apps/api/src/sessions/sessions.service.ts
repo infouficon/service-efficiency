@@ -27,6 +27,7 @@ import type {
   UpdateSelectionDto,
 } from './dto';
 import { EventType, Prisma, WorkflowState } from '@prisma/client';
+import { cleanOntopDetails, cleanPointDetails } from './reference-details';
 
 /** The orders that left stock and wait for the till (U•POS); the CASHIER_* states only hold orders from before D105. */
 const AT_TILL: WorkflowState[] = ['SENT_TO_CASHIER', 'CASHIER_RECEIVED', 'CASHIER_SCAN', 'BILL_OPENED'];
@@ -1343,6 +1344,28 @@ export class SessionsService {
         }
       }
 
+      // D206: per-item notes are kept only for the On top and points cards still picked (an unticked one takes its note along)
+      let ontopDetails: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
+      let pointDetails: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
+      if (dto.ontopDetails !== undefined || dto.pointDetails !== undefined || dto.ontop || dto.points || dto.burnPoints) {
+        const [ontopNow, pointsNow, burnNow] = await Promise.all([
+          tx.sessionOntop.findMany({ where: { sessionId: session.id } }),
+          tx.sessionPoint.findMany({ where: { sessionId: session.id } }),
+          tx.sessionBurnPoint.findMany({ where: { sessionId: session.id } }),
+        ]);
+        const o = cleanOntopDetails(
+          dto.ontopDetails === undefined ? session.ontopDetails : dto.ontopDetails,
+          ontopNow.map((r) => r.name),
+        );
+        const p = cleanPointDetails(
+          dto.pointDetails === undefined ? session.pointDetails : dto.pointDetails,
+          pointsNow.map((r) => r.name),
+          burnNow.map((r) => r.name),
+        );
+        ontopDetails = o.length ? (o as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
+        pointDetails = p.length ? (p as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
+      }
+
       return tx.customerSession.update({
         where: { id: session.id },
         data: {
@@ -1360,6 +1383,10 @@ export class SessionsService {
                   dto.recommendationRecords as unknown as Prisma.InputJsonValue,
               }
             : {}),
+          // SES-55: `undefined` leaves the amount alone, `null` clears it
+          paidAmount: dto.paidAmount,
+          ontopDetails,
+          pointDetails,
         },
         include: sessionInclude,
       });

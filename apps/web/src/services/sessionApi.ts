@@ -19,6 +19,8 @@ import type {
   SurveyResponseItem,
   SurveyTarget,
   SurveyAnswer,
+  OntopDetail,
+  PointDetail,
 } from '../types/session';
 import { formatQueue, isTaxInvoiceReceipt } from '../features/session/workflow';
 
@@ -55,6 +57,10 @@ export interface ApiSession {
   receiptType?: ReceiptType | null;
   discountType?: DiscountType | null;
   customerSource?: CustomerSource | null;
+  /** Decimal columns come over JSON as text. */
+  paidAmount?: string | number | null;
+  ontopDetails?: OntopDetail[] | null;
+  pointDetails?: PointDetail[] | null;
   fmp?: FmpStatus | null;
   rebuyOf?: { id: string; reference: string } | null;
   rebuiltAs?: { id: string; reference: string } | null;
@@ -211,6 +217,9 @@ export function mapApiSessionToMockSession(s: ApiSession): MockSession {
       receiptType: s.receiptType ?? null,
       discountType: s.discountType ?? null,
       customerSource: s.customerSource ?? null,
+      paidAmount: s.paidAmount == null ? null : Number(s.paidAmount),
+      ontopDetails: Array.isArray(s.ontopDetails) ? s.ontopDetails : [],
+      pointDetails: Array.isArray(s.pointDetails) ? s.pointDetails : [],
     },
     stockPendingReview: s.stockReview
       ? {
@@ -580,6 +589,10 @@ export async function updateSelectionApi(
     customerSource: selection.customerSource ?? undefined,
     currentAppleDevices,
     recommendationRecords,
+    // SES-55 / D206: always sent, `null` clears what staff took away; the server keeps notes only for what is still picked
+    paidAmount: selection.paidAmount ?? null,
+    ontopDetails: selection.ontopDetails?.length ? selection.ontopDetails : null,
+    pointDetails: selection.pointDetails?.length ? selection.pointDetails : null,
     // F3: the main products as a whole list (SKU id + quantity)
     items: selection.items.map((item) => ({
       skuId: item.product.id,

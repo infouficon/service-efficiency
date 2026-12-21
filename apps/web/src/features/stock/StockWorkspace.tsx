@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { stockAlertPhrase, useVoiceAlert } from '../../utils/stockVoiceAlert';
 import {
   Package,
   Search,
@@ -14,7 +15,7 @@ import {
   Plane,
 } from 'lucide-react';
 import { BusyOverlay } from '../../components/BusyOverlay';
-import { Button, Notice, Panel } from '../../components/ui';
+import { Button, Notice, Panel, VoiceToggle } from '../../components/ui';
 import { FmpPushBanner } from '../admin/FmpPanel';
 import { Summary } from '../session/Summary';
 import { fmpAlert, fmpStatusText } from '../session/fmpStatusText';
@@ -43,6 +44,7 @@ import {
   stateLabel,
 } from '../session/workflow';
 import { formatDisplayPhone } from '../../utils/phone';
+import { inBranchScope } from '../../utils/branchScope';
 
 const previewTime = () => new Date().toISOString();
 
@@ -73,12 +75,15 @@ function getWrongItemBadgeText(
 interface StockWorkspaceProps {
   user: MockUser;
   sessions: MockSession[];
+  /** D204: the queue covers every branch (ADMIN) instead of the person's own branch. */
+  allBranches: boolean;
   onUpdateSession: (updated: MockSession) => void;
 }
 
 export function StockWorkspace({
   user,
   sessions,
+  allBranches,
   onUpdateSession,
 }: StockWorkspaceProps) {
   const [filter, setFilter] = useState<'ALL' | 'REQUESTED' | 'SEARCHING'>('ALL');
@@ -110,13 +115,11 @@ export function StockWorkspace({
   };
 
   // Filter sessions by branch and today only (D47)
-  const branchSessions = sessions.filter((s) => {
-    const isTargetBranch =
-      user.roles.includes('ADMIN') ||
-      (Boolean(user.branchCode) && s.branchCode === user.branchCode);
-    const isTodaySession = isToday(s.timestamps.customer_walk_in_at);
-    return isTargetBranch && isTodaySession;
-  });
+  const branchSessions = sessions.filter(
+    (s) =>
+      inBranchScope(s, allBranches, user.branchCode) &&
+      isToday(s.timestamps.customer_walk_in_at),
+  );
 
   // D73: sessions sent back to staff (stockPendingReview) are excluded from the stock queue
   const stockQueue = branchSessions.filter(
@@ -148,10 +151,13 @@ export function StockWorkspace({
 
   // F12: every cancel after the stock request that stock has not acknowledged, whatever day it was (not only today)
   const cancelledAlertSessions = sessions.filter(
-    (s) =>
-      needsStockAck(s) &&
-      (user.roles.includes('ADMIN') ||
-        (Boolean(user.branchCode) && s.branchCode === user.branchCode)),
+    (s) => needsStockAck(s) && inBranchScope(s, allBranches, user.branchCode),
+  );
+
+  // SES-54: orders still waiting for "start" are spoken every 10 s until taken (stockVoiceAlert.ts)
+  const voice = useVoiceAlert(
+    stockAlertPhrase(stockQueue.filter((s) => s.state === 'STOCK_REQUESTED').map((s) => ({ queue: s.queue }))),
+    'ses.stockVoice',
   );
 
   // on a phone the queue and the order take turns: an opened order starts at the top (its "back" button and banners)
@@ -310,8 +316,7 @@ export function StockWorkspace({
           <div>
             <h2 style={{ margin: 0 }}>คลังสินค้า</h2>
             <p className="muted" style={{ margin: 0 }}>
-              สาขา{' '}
-              {user.branch}
+              {allBranches ? 'ทุกสาขา' : `สาขา ${user.branch}`}
             </p>
           </div>
         </div>
@@ -428,9 +433,10 @@ export function StockWorkspace({
       ) : (
         <div
           className="stock-layout"
-          data-mobile-detail={mobileShowDetail ? 'true' : 'false'}
+          data-mobile-detail={mobileShowDetail && selectedSession ? 'true' : 'false'}
         >
           <div className="stock-queue-column">
+            <VoiceToggle on={voice.on} onToggle={voice.toggle} />
             <div className="queue-filter-tabs">
               <button
                 className={`tab-btn ${filter === 'ALL' ? 'active' : ''}`}

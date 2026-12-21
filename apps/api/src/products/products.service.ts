@@ -8,10 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import {
-  RESERVATION_HOURS,
-  warroomMode,
-} from '../warroom/warroom-sync.service';
+import { RESERVATION_HOURS, warroomMode } from '../warroom/warroom-sync.service';
+import { deltaSettledAt } from '../warroom/stock-delta.service';
 
 /** How long a "missing / out of stock" report (D41) keeps a SKU at 0 while warroom has not sent a newer snapshot. */
 export const OUT_OF_STOCK_HOURS = 6;
@@ -29,17 +27,25 @@ export interface ErpInventory {
   erpReady: number | null;
   erpAsOf: Date | null;
   outOfStockAt: Date | null;
+  /** D209: what FileMaker changed since the snapshot, measured against the snapshot of `erpDeltaBase` */
+  erpDelta?: number | null;
+  erpDeltaBase?: Date | null;
 }
 
 /**
  * Units SES can still promise for a branch + SKU, or null when there is no ERP number (D52):
  * the warroom `ready` count of the snapshot, minus sessions that reached FOUND and were not completed before the
  * snapshot (the ERP still counted their unit), and 0 when a "missing / out of stock" report is newer than the snapshot (D41).
+ *
+ * D209: with `settledAt` (the stock delta drives the screen, see `deltaSettledAt`) and a delta measured against this very
+ * snapshot, the count is `erpReady + erpDelta`, and a session completed before `settledAt` no longer holds a unit: its sale is
+ * already in the delta.
  */
 export function availableUnits(
   inv: ErpInventory,
   reservations: Map<string, Reservation[]>,
   now: Date = new Date(),
+  settledAt: Date | null = null,
 ): number | null {
   if (inv.erpReady === null || !inv.erpAsOf) return null;
   // A report newer than the snapshot blocks the SKU, but only for OUT_OF_STOCK_HOURS: a mistaken tap must not black
@@ -50,11 +56,17 @@ export function availableUnits(
     now.getTime() - inv.outOfStockAt.getTime() < OUT_OF_STOCK_HOURS * 3600_000
   )
     return 0;
-  const asOf = inv.erpAsOf;
+  const withDelta =
+    settledAt !== null &&
+    inv.erpDelta != null &&
+    inv.erpDeltaBase != null &&
+    inv.erpDeltaBase.getTime() === inv.erpAsOf.getTime();
+  const ready = inv.erpReady + (withDelta ? (inv.erpDelta as number) : 0);
+  const asOf = withDelta && settledAt > inv.erpAsOf ? settledAt : inv.erpAsOf;
   const held = (reservations.get(`${inv.branchId}\u0000${inv.skuId}`) ?? [])
     .filter((r) => !r.completedAt || r.completedAt > asOf)
     .reduce((sum, r) => sum + (r.quantity ?? 1), 0);
-  return Math.max(0, inv.erpReady - held);
+  return Math.max(0, ready - held);
 }
 
 @Injectable()
@@ -227,6 +239,8 @@ export class ProductsService implements OnModuleInit {
           ),
         )
       : new Map<string, Reservation[]>();
+    // D209: the stock delta, when it drives the screen
+    const settledAt = erpOn ? await deltaSettledAt(this.prisma, this.config) : null;
 
     // Map each SKU with its branch stock and filter out empty models/products
     return products
@@ -238,8 +252,7 @@ export class ProductsService implements OnModuleInit {
             skus: m.skus.map((s) => {
               const inv = s.inventory[0];
               // ERP number (net of what SES already promised) when it drives the screen, else the manual stock (D41)
-              const available =
-                erpOn && inv ? availableUnits(inv, reservations) : null;
+              const available = erpOn && inv ? availableUnits(inv, reservations, new Date(), settledAt) : null;
               return {
                 id: s.id,
                 modelId: s.modelId,
@@ -331,6 +344,7 @@ export class ProductsService implements OnModuleInit {
         ),
       ),
     );
+    const settledAt = await deltaSettledAt(this.prisma, this.config);
     // `available` = ERP ready net of what SES already promised (null without ERP data), also shown in `shadow`
     return products.map((p) => ({
       ...p,
@@ -341,7 +355,7 @@ export class ProductsService implements OnModuleInit {
           price: s.price != null ? Number(s.price) : null,
           inventory: s.inventory.map((inv) => ({
             ...inv,
-            available: availableUnits(inv, reservations),
+            available: availableUnits(inv, reservations, new Date(), settledAt),
           })),
         })),
       })),

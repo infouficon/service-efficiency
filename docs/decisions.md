@@ -1583,8 +1583,11 @@ Owner (WorkTrack SES-7 follow-up, 2026-11-10): the ERP users in SES are incomple
 
 1. **Positions no longer filter people (reverses D106 item 1's "other positions get no account").** A person in an imported branch whose `position`
    matches none of the rules (technician, housekeeper, trainer, no position at all) is now imported as **STAFF + STOCK** (`DEFAULT_ERP_ROLES`),
-   like the shop-floor positions. On 2026-11-10 that was 14 of the 15 people the import had skipped. ADMIN narrows anybody afterwards (an ADMIN's
-   change to roles on an ERP account still follows the existing D54 rules). ADMIN / MANAGER / CASHIER are still never given by the import.
+   like the shop-floor positions. On 2026-11-10 that was 14 of the 15 people the import had skipped. ADMIN / MANAGER / CASHIER are still never given by the import.
+   *(Corrected 2026-12-05, D204: the original text said "ADMIN narrows anybody afterwards". The code never allowed that for an ERP account: STAFF/STOCK/CASHIER
+   follow the ERP only, the web form locks them and the server answers 409 (D54, `accounts.service.ts`); an ADMIN can add MANAGER but not ADMIN to an ERP account
+   (D87 item 4); and the next ERP run would give a removed STAFF/STOCK back anyway. Today no position maps to fewer than STAFF + STOCK, so narrowing one person needs a change
+   to the ERP-to-SES role mapping (`POSITION_ROLE_RULES` / `DEFAULT_ERP_ROLES`, a code change and a business decision), not a change in the ERP.)*
 2. **Registration page per branch from the ERP.** The ERP `branch` table keeps it in `Branch_regist` (`http://www.uficon.com/register/index.php?branch_id=<id>`,
    which answers 301 → https; `Branch_URL` is FileMaker's own WebDirect `scan_qr` page, not used). The import reads it and **fills an empty
    `Branch.registrationUrl`; an address an ADMIN typed (F10) is never overwritten.** Only a clean http(s) address that fits the column is taken, as written.
@@ -3395,3 +3398,245 @@ Decisions:
 4. **Workspace, Nav Counter & Session Logs (`SurveyWorkspace.tsx`, `App.tsx`, `SessionLogsWorkspace.tsx`):**
    - Unified completion logic via `getSurveyCompletionStatus` showing per-product progress badges (e.g., `สินค้าแนะนำ: 1/3`, `ไม่ซื้อ (1/3)`).
    - "ดูผลสำรวจ" and Session Logs detail views clearly label each `NOT_BUY` response with its product name, and Session Logs CSV prefixes per-product answers as `[ชื่อสินค้า] คำตอบ`.
+## D204 — An ADMIN with a home branch opens on that branch and switches to "ทุกสาขา" (2026-12-05)
+
+SES PVT test team (LINE, 2026-12-04 13:42): "กดจากสาขาไหน รายการก็ขึ้นทุกสาขา" — the header said iStudio @ Terminal 21 Asok but the list held The Mall's sessions. Read-only
+check on production on 2026-12-05: at 13:41 on 4 Dec the shop-floor list held 5 sessions with every branch (ISTA 4 + ISTM 1) and 4 with ISTA only; the screenshot showed 5.
+The account was an ADMIN that also has a home branch (hand-made, ADMIN + MANAGER + STAFF + STOCK). `GET /sessions` gives an ADMIN every branch when the request names none
+(`sessions.service.ts`, unchanged) and the web never named one for ADMIN, while the header showed only the home branch name. STAFF and MANAGER were never affected (the server
+filters them by branch). Owner chose the web-only fix (2026-12-05).
+
+1. **Scope rule (web only, `utils/branchScope.ts`).** ADMIN **with** a home branch opens on that branch: the lists and the 4-second refresh ask the API for that branch
+   (`?branchId=`). A switch in the header, "ดูทุกสาขา", widens them to every branch. ADMIN **without** a home branch (`0001`) sees every branch as before, with no switch.
+   Everybody else sees only their own branch, as before. The switch is not remembered: a reload opens on the home branch again.
+2. **The header says which one.** While every branch is shown the branch tag reads "ทุกสาขา" instead of the home branch name.
+3. **One answer for every list.** The shop-floor list, the stock queue, the stock-cancel notices, the history page (its branch column, branch picker, title and export)
+   and the header badges all read the same `allBranches` value from `App.tsx` instead of testing `ADMIN` themselves. Switching changes the lists at once; the next refresh
+   fetches the other scope.
+4. **Not changed.** API, database, ERP sync and every role. `GET /sessions` still lets any ADMIN ask for any branch; this is a view default, not a permission change.
+5. **D114 corrected** (item 1): ADMIN cannot narrow STAFF/STOCK on an ERP account; that was only ever the text, not the code. Whether ADMIN should be able to
+   (for example a per-account "no SES access" that the ERP run respects) is a separate business decision; it is not part of this change.
+
+## D205 — Pilot 9 Dec: stock voice alert, amounts and references on the order, realtime pages (2026-12-09)
+
+From the pilot meeting of 2026-12-09 (stock team, cashiers, branch). Built on branch `feat/ses-stock-voice-alert`; not merged.
+
+1. **Voice alert on the stock page (SES-54).** While an order waits for "start" (`STOCK_REQUESTED`), the page speaks it every 10 s until somebody takes it: one order = its
+   queue spelled out ("A 0 1 2 โปรดรับงาน"), several = "มี N ออเดอร์รอรับงาน". A button turns it on or off (kept per device); browsers only speak after a touch on the page, so
+   the button also unlocks it. The cashier-side alert belongs to U•POS (UFPOS, another team), not built here.
+2. **Amounts and references on the order (SES-55).** Five optional columns on `CustomerSession`: `paidAmount` and `ontopAmount` (baht), `tradeInRef` (UTEC / COMASIA contract
+   number), `memberNo` and `burnedPoints` (M-Guard / The 1). STAFF fills them in the selection editor; they show in the order summary, on the printed order and in
+   `GET /integrations/pos/orders` (`null` when empty). U•POS gets them as information only: the cashier still keys the detail there, as agreed in the meeting.
+3. **Rule changed: SES may now store the amount the customer pays and the on-top amount.** The owner confirmed it on 2026-12-09, against D58 / D26 ("SES stores no money amounts").
+   Still true: no item prices, no totals, no legal receipt (that stays in U•POS); the printed order's note "ไม่แสดงราคา" became "(สรุปรายการ)" because the amounts now print.
+   FileMaker does not read the new fields yet; that needs KoB's script.
+4. **Realtime pages (SES-60).** Owner: the system must be realtime, 100 %. Every successful write (`POST/PUT/PATCH/DELETE`, any controller) wakes the open pages through
+   `GET /api/realtime/events` (server-sent events, needs a login, no data in the stream: the page then refetches its own scope). The 4 s poll stays as a safety net
+   (4 s while the line is down, 15 s while it is up), because a write on another API instance and the background FileMaker status updates do not go through the stream.
+   A page in a background tab keeps receiving it, which a timer does not (the meeting's "order does not pop up until I click" came from that). U•POS can use the same line at
+   `GET /integrations/pos/events` (bearer key) instead of its timer. Single API instance assumed; with more than one, add a shared bus (Redis) before relying on it.
+5. **Stock is not realtime and is not changed here (SES-57, open).** Stock still comes from warroom (5 pulls a day) because the owner cut the ERP pulls to protect FileMaker.
+   xDBC (ODBC/JDBC) is **off** on pos.uficon.net (Admin API, 2026-11-12); turning it on and adding an ODBC driver to the API is a decision for the owner and KoB, see the note on SES-57.
+
+## D206 — Amounts and references per item, next to what they belong to; FileMaker gets them in the note; print alert at the counter (2026-12-12)
+
+The owner looked at D205's form on 2026-12-11: the boxes sat in one block at the end, away from the choices they belong to, one box for several On top or cards,
+numbers hard to type, and FileMaker did not see them. He chose (2026-12-12):
+
+1. **Per item (SES-55).** Each On top picked has its own amount, and the trade-in one (U Trade, D105) also its UTEC / COMASIA contract number, right under the On top
+   choices. Each points card ticked (earn or burn) has its own membership number, and when burning the points used, right under the Points table. The amount the customer
+   pays sits inside Payment. Stored as JSON on `CustomerSession`: `ontopDetails` = `[{name, amount, tradeInRef}]`, `pointDetails` = `[{card, memberNo, burned}]`
+   (`apps/api/src/sessions/reference-details.ts`); a note for an On top or card no longer picked goes with it. `paidAmount` stays. D205's `ontopAmount`, `tradeInRef`,
+   `memberNo`, `burnedPoints` were copied into the lists by the migration onto an item the order really has picked (a value with no such item stays only in
+   its old column), are no longer written, and are still accepted (ignored) from pages opened before 1.0.21; drop them in a later release.
+2. **Numbers typed as read.** Amount and points boxes show thousands separators while typing, the unit (บาท / แต้ม) inside the box, the phone's number pad, at most
+   8 whole digits (the server's limit) and 2 decimals for baht.
+3. **FileMaker (U•POS) sees them in the held bill's note.** The order view adds `referenceNote` (all of it in one line of Thai). `ses` v5.2 appends it to the note
+   (`$NOTE_FIELD`, the Comment that goes on to the real bill): one step, no new field, no FileMaker money field written (D205 point 3 still holds). Test on UAT, then prod
+   with KoB's OK; until then SES sends it and FileMaker ignores it.
+4. **Print alert at the counter (SES-64).** The staff page of an account with the STOCK role (the counter with the printer) speaks every new order sent to stock from
+   another account ("ออเดอร์ A 0 1 2 รอพิมพ์ใบออเดอร์", several = counted) every 10 s until stock takes it; SES keeps no "printed" mark, so taking the order is what stops
+   it. On by default, switch kept per device (`ses.printVoice`). Shares the voice code with the stock page (`utils/stockVoiceAlert.ts`), whose button now uses drawn icons.
+
+
+## D207 — Typing in the order form is saved once it pauses, newest value wins (2026-12-14)
+
+On 2026-12-14 the owner filmed the D205 boxes on a phone: typed `4900`, the box fell back to `49`; a membership number and a trade-in number jumped back and forth
+while typing. Cause: the staff page saved the whole selection on every key (`PATCH /sessions/:id/selection`) and put each reply on screen; replies came back out of
+order, so an older one wrote over what had already been typed, and parallel saves could leave the older value in the database too (what the order confirms and prints).
+Every box of the selection was exposed; the D205 text boxes made it show.
+
+Now (`apps/web/src/utils/latestSaves.ts`, used by `StaffWorkspace`): the screen changes at once as before; the save waits until typing pauses for 0.5 s and sends only
+the newest selection; saves of one order go one at a time; a reply is put on screen only when nothing was typed since. Moving to the next step or confirming first sends
+a waiting save and waits for it, so the server confirms and prints what was typed; when that save fails it is tried once more and, failing again, the
+step stops with the error instead of confirming the older value. Hiding or closing the page sends a waiting save at once.
+
+## D208 — Apple Watch Series 12 colours and case materials read from the names (SES-57) (2026-12-14)
+
+The pilot (2026-12-09) reported Watch Series 12 colours missing, and FileMaker's log showed units scanned against the wrong colour. The catalog on 2026-12-14 had all
+26 Series 12 parts, GPS + Cell included, but 8 without a colour: `watchColorOf` did not know Dark Bronze (6) or Night Blue (2), so the staff could not pick them by
+colour. Light Gold (aluminium) and Radiant Gold (titanium) were both "Gold", and the GPS + Cell names shorten the case to "Alu Case" / "Ti Case", which `caseMaterialOf`
+did not read, so those parts had no material either. Now Light Gold, Radiant Gold, Dark Bronze and Night Blue are colours of their own, "Alu Case" is Aluminium and
+"Ti Case" is Titanium. `CATALOG_RULES_VERSION` 12 re-files the existing parts at the next warroom check after the deploy; a colour set by ADMIN stays (now also when a part moves to another model, which used to overwrite it). New colour names
+show a grey swatch until ADMIN gives them one (Admin → จัดการสีสินค้า).
+
+## D209 — Stock between warroom snapshots: a delta read from the ERP's OData (2026-12-15)
+
+The owner asked (2026-12-15) whether stock can be realtime now that OData answers fast. Facts first: SES stock follows warroom's snapshots
+(5 pulls a day; on 2026-12-15 SES applied them at 12:42 and 15:22, the night before last at 23:52), so the shops open at 10:00 on last
+night's stock until about 12:40, and between snapshots only SES's own orders are taken off. `ProductStore_detail._ModificationTimestamp`,
+`POS_front_sale_detail._ModificationTimestamp`, `product_sn`, `invStatus` and `invBill` are indexed (prod design copy). A read-only probe
+the owner approved (22:10, shops closed): a 2-minute window took 2.9 s on a cold connection, a 15-minute one 0.28 s, the last 10 minutes
+0.32 s, one serial 0.06-0.10 s; every window was full (FileMaker re-stamps rows in bulk: 500+ `ready` rows at 14:00:47-48, 200+ `sold`
+rows at 22:00-22:03). The three serials SES saw billed at 18:45, 19:53 and 20:59 were `sold`, but their stock rows were last changed at
+22:03, so a sale may not show in `ProductStore_detail` until a batch late at night. The owner chose to build it reading both feeds.
+
+1. **What.** Every `STOCK_DELTA_MINUTES` (default 2) SES reads what changed since its last read in `ProductStore_detail` (serial,
+   status, branch, quantity, UPC, created) and `POS_front_sale_detail` (serial, bill, line status), keeps each serial's newest state in
+   `ErpStockUnit`, and compares it with that serial's row in the snapshot (`mart.stock_mv`, one row per serial). The difference per
+   branch and SKU is stored in `BranchInventory.erpDelta`, with the snapshot it was measured against (`erpDeltaBase`).
+2. **Rules that keep it equal to warroom's way of counting.** Ready = status exactly `ready` (warroom pulls `ready`/`transfer`) and the
+   serial is not on a `complete` bill line created after the snapshot (FileMaker re-stamps old bill lines too: on 2026-12-16 a bill of
+   2026-11-26 and a "ค้างรับ" Shopee bill of 2026-12-09 came in with units still `ready` in FileMaker and in the snapshot; counting them
+   made 2 of 10 checked SKUs one short, fixed the same night by `202612160001`, which also restarts the delta from the snapshot). A serial whose status, branch and quantity did not change adds nothing (bulk re-stamps). A
+   serial the snapshot lacks counts only when its stock row was created after the snapshot (a unit received); an older one is mostly a
+   unit sold before the snapshot that FileMaker still calls `ready`. Rows without a serial, parts SES does not have and branches matched
+   only by code are left to the snapshot. A unit returned or a bill cancelled since the snapshot waits for the next one (counts low).
+3. **Modes (`STOCK_DELTA`).** `off` (default), `shadow` (computed and stored, staff see the snapshot as before; ADMIN sees it at
+   `GET /api/admin/warroom-sync/delta`) and `on`: staff see `erpReady + erpDelta` while the delta was measured against the same snapshot,
+   was brought up to date in the last 15 minutes and is trusted; a session completed more than 5 minutes before the end of what was
+   read no longer holds a unit (its sale is in the delta). Otherwise staff see the snapshot alone, as before. Prod starts in `shadow`.
+4. **Load guards** (the shops sell on that server): one request at a time across SES (shared with the serial check), at most 6 pages of
+   500 per feed per run, 10 s, no retry, a 10-minute pause after a failure, nothing from 5 minutes before to 30 after warroom's pulls,
+   windows overlap by 5 minutes. A window with more than 20,000 rows (a mass re-stamp such as the ERP's database recovery of
+   2026-09-22) stops the delta until the next snapshot, which starts it again. Since D210 this holds for bill lines only; a stock
+   window is read in slices instead.
+5. **Not changed.** Warroom stays the base and the catalog source: new parts still appear with the next snapshot.
+
+## D210 — Stock delta: an ERP batch re-stamp of the stock table is sliced around and skipped (2026-12-16)
+
+The first night with the delta on (D209) it stopped itself at 05:02: FileMaker re-stamped about 108,000 `ProductStore_detail` rows
+(about 95,000 of them `ready`/`transfer`) between 05:02:21 and 05:03:02, a batch on the server, so the window held more than 20,000 rows
+and staff saw last night's 21:16 snapshot alone until the next one at about 12:40, the hours the delta is for. FileMaker returns a
+window's rows in the order they were stamped (the 20,000 read all fell in 05:02:21-05:02:29), so the batch cannot be measured from the
+rows read; `$count` on that window took 8-14 s and one timed out at 30 s, so it is not used. Asking for one row past 5,000 in the batch
+minute took 2.6 s with a new session, a page 0.25 s. The owner chose to skip the batch rather than read all of it.
+
+1. **Slices.** A stock window holding more than 5,000 rows (`SLICE_CAP`) is read again in time slices from its start up to its end:
+   4 minutes wide at first, halved while a slice holds more than 5,000 rows, doubled (up to 60 minutes) after one that does not, so a
+   backlog of hours is caught up in a few runs. Each new slice first asks for one row past the cap (`$top=1&$skip=5000`, one request);
+   rows already read stay (they are FileMaker's current state).
+2. **Skip.** A slice of one minute or less still holding more than 5,000 rows (no shop makes that many) is skipped and logged; later
+   stock windows never start before its end (`stockSkippedTo`), the 5-minute overlap included. What the batch itself changed waits for
+   the next snapshot, as without the delta, so a skipped minute never makes the delta worse than the snapshot alone; sales still come
+   from the bill lines.
+3. **Bill lines are never skipped.** A session stops holding its unit once bills are read past it (D209 point 3), so a skipped bill
+   minute could show a sold unit again. A bill window over 20,000 rows still stops the delta until the next snapshot.
+4. **Guards unchanged.** Still 6 requests per feed per run (the question counts), 10 s, no retry, one at a time. The delta is used only
+   once both feeds are read to within 15 minutes, so slices being caught up are not shown to staff.
+5. **The morning of 2026-12-16.** Migration `202612160002` clears the stop the batch caused and puts the stock feed into slices from
+   where it was (04:53) up to the deploy, so the delta comes back without waiting for the 12:40 snapshot.
+
+## D211 — Catalog colours: warroom's noise stripped, the name read when the field holds none (2026-12-16)
+
+The owner (2026-12-16): "ผมต้องให้ระบบตอนนี้จับสินค้าได้ครบ เช่นสีอะไรพวกนี้". On prod, 65 of the 215 Apple SKUs in stock had no colour or one
+with no swatch: warroom's `color` keeps the release period ("Blue (Early 2026)", 38 iPad SKUs), the region ("THA (Early 2021)"), the
+keyboard ("Silver - Eng") and the adapter ("Midnight 70W Adapter"); some hold only a capacity ("512GB SSD", which D145 turned into the
+colour "512GB") or a year ("(Late 2024)"); HomePod and some Mac/Watch parts have none although the name says it ("HomePod mini 2 -
+Midnight", "MacBook Air M4 13.6 SLV/…"). ADMIN had worked around it with swatches named "Blue (Early 2025)" and the like. The catalog
+sync had no unmapped parts; the categories switched off (Third Party Accy, HUAWEI, batteries) stay ADMIN's choice.
+
+1. **Strip** from the colour field: "(Early|Mid|Late YYYY)", "THA", "Eng"/"English"/"Thai" (keyboard), "70W Adapter"/"96W", invisible
+   characters. A field left without a letter is no colour (a capacity alone is no longer the colour).
+2. **Name fallback** for devices (not accessories) whose field holds no colour: Apple colour names, most specific first; for Macs only
+   the ERP codes SLV, SPG, STL, MDN, SB ("SB" is a sport band on a watch); Mac mini and Mac Studio are Silver. Watches keep D148/D208.
+3. **Mac sizes:** a Mac name without "Ram" ("Mac mini M4 …/16GB/512GB", "Mac Studio … 128GB 2TB") gives memory = first size, storage =
+   last; before, the storage was warroom's capacity, which is the RAM.
+4. **Parts out of stock** are not in the snapshot, so no run re-made them, and staff can still pick them while stock is unlimited
+   (D59). Each run in mode `on` now tidies the colour of ERP-made SKUs the snapshot lacks with the same rules, from the stored colour
+   and SKU name; a colour ADMIN set (`colorOverride`, D196) and accessories are left alone.
+5. **Swatches** added when missing (migration `202612160003`, approximate, ADMIN can change them): Red, Dark Bronze, Natural, Night
+   Blue, Radiant Gold, Black Titanium. The old workaround swatches ("Blue (Early 2025)" …) stay; nothing uses them after the next run.
+6. `CATALOG_RULES_VERSION` 12 → 13, so the next scheduled check re-makes the current snapshot with these rules.
+7. **Palette in DAPP's look** (owner: "เอาหน้าตาที่เป็นเหมือน DAPP", same day). Admin → จัดการสีสินค้า listed 130 names, 67 without a swatch,
+   some not colours at all ("ITS", "Regular", "M5", "BL", "USB C": ERP channel codes, chips and cables) and some twice ("RED"/"Red").
+   The list now drops those codes (`isNonColor`) and reads names in capitals as words ("RED" → "Red"). Migration `202612160004`:
+   - every colour without a swatch gets DAPP's own swatch image for the same part number (read from DAPP's public PDP API,
+     `variantMap[].colorSwatch`, 1,363 variants of 185 products), else an approximate Apple colour for parts DAPP no longer sells
+     (old cases, covers, bands); a name that already has a swatch is left alone;
+   - the 25 flat hex swatches ADMIN had set get DAPP's image for the same part numbers, only while the row still holds the hex read
+     on 2026-12-16 (each old value is in the migration, to go back).
+   After the next run every one of the 113 colours shown has a swatch (76 DAPP images, 37 hex). The scripts that built it are in
+   the Oracle lab (`ψ/lab/ses-colour-swatches/`).
+
+## D212 — Stock delta: the bill feed asks only for lines created after the snapshot (2026-12-16)
+
+At 10:47-10:48 on 2026-12-16, in shop hours, FileMaker re-stamped more than 20,000 bill lines (`POS_front_sale_detail`). Every one
+the delta had read (15,901) was created before the snapshot, so by D209 none could sell a unit, yet the bill window went over its
+cap and stopped the delta until the next snapshot (the night before, 20:49-22:10, ~11,000 old lines were re-stamped the same way).
+The owner chose 🅱: filter them out at FileMaker.
+
+1. The bill feed's window adds `and _CreationTimestamp ge <snapshot - 30 min>` (the same `newSince` D209 uses to decide a sale;
+   the field is indexed). The same window read on prod with the filter: 41 rows in 2.6 s (first request of a session) instead of
+   more than 20,000. What the delta computes does not change: an older line never counted.
+2. The stock feed is unchanged (every stock change counts; its batch re-stamps are sliced, D210). The bill cap of 20,000 stays for
+   a mass re-stamp of today's lines.
+3. A new snapshot moves the filter, so a bill window in progress is read again from its start (its `$skip` counted rows of the old
+   filter).
+4. Migration `202612160005`: a bill window in progress is read again from its start (it was paged under the old filter), the stop
+   of 10:47 is lifted, and the old lines it kept (no stock row, created before the snapshot) are dropped.
+
+
+## D213 — Checking a session no longer takes the AccountLock; the delta write has a longer transaction limit (2026-12-17)
+
+On 2026-12-17 around 14:00 the API logged `Unable to start a transaction in the given time` and the stock delta failed three
+times (14:08, 14:31, 14:42; its last good run was 14:28). On prod 5-7 statements `SELECT id FROM AccountLock WHERE id = 1 FOR
+UPDATE` were waiting at every sample, with only 8 people signed in during the hour. Every request that checks a session
+(`authenticate()`, 48 callers, and `/auth/me`) opened a transaction, took that one row lock and wrote `lastSeenAt`, so all
+requests were queued one behind another and behind account changes, logins and the ERP import. The Prisma pool is 17.
+
+1. `authenticate()` and `me()` read the session and touch it without a transaction and without the lock. A session revoked a
+   moment ago can still pass for the one request already in flight. Everything that changes accounts (login, OTP, staff and
+   branch edits, the ERP import) keeps the lock.
+2. `lastSeenAt` is written when it is more than a minute old, not on every request (the admin screen shows it to the minute).
+3. The delta's write transaction gets `maxWait` 10 s and `timeout` 30 s. Prisma's default 5 s was hit (5,116 ms) while the pool
+   was busy; the write is one UPDATE per adjusted row.
+4. Not changed, and not proven: what held the lock for seconds at a time. A login holds it while it checks the password, and the
+   ERP import holds it for the whole import. If the queue comes back, look there first.
+
+## D214 — Dashboard: SES sessions against the real bills (2026-12-18)
+
+The owner wanted to see how much of the real selling goes through SES ("ออเดอร์จริง 100 ทำ SES 20"), like the bill coverage
+card of the recommendation system, as a page in SES. Measured by hand first (FMP bill headers, 11-17 Dec): 697 complete bills
+at the four SES branches, 198 sessions, 143 bills matched = 20.5%; 1-17 Dec from each branch's first SES day 17.6%.
+
+1. New top-level page "Dashboard" for ADMIN and MANAGER; API `GET /api/reports/ses-coverage?from&to[&branch]` (Bangkok days,
+   both included, at most 92). ADMIN sees every ERP branch that has used SES, or the one named; a MANAGER only their own branch.
+2. The real bills come from warroom (`mart.bill_clean`: lines of complete bills, a cancelled header drops the bill), read-only
+   through the existing `WARROOM_DATABASE_URL`, one query per request, cached 5 minutes. FileMaker is not asked: reading bill
+   lines by branch over OData took 28 s for one branch-day (the field is not indexed). Warroom loads the ERP at its rounds
+   (12:15, 15:15, 18:15, 21:15, 23:45), so today's bill side can be up to ~3 hours behind; the page says so and shows the
+   latest bill time it saw. If warroom cannot be read the SES numbers still come back, with the reason.
+3. A session matches a bill when its U•POS bill number (`posBillNo`, F17) is a complete bill. A bill counts once, on its own
+   day. A bill another branch issued (head office, online) is real but not one of the branch's bills: shown apart.
+4. Each branch is counted from the first day it ever had a session (the days before it had no SES).
+5. Two bases, both shown: every bill (as the recommendation card does), and bills with at least one main device line
+   (iPhone, iPad, Mac, Watch by the D72 category rule, plus AirPods, Apple TV, HomePod, AirTag by D112; spare parts, service
+   and batteries are not devices). Most bills that skip SES sell accessories only.
+6. Hand-made branches (no ERP id, such as head office test accounts) are left out: they have no bills of their own.
+
+## D215 — Dashboard: time per sale and the salespeople (2026-12-18)
+
+The owner asked for the average time per bill and who uses SES, on the D214 page.
+
+1. Time per sale: bought sessions, from opening the session to the bill U•POS opened (`posBillOpenedAt`, else `billOpenedAt`).
+   Median, average, 90th percentile, the three steps (open -> products confirmed -> stock found -> bill opened, averages) and
+   the spread (< 2, 2-10, 10-30, > 30 minutes). On prod 1-17 Dec it is about 4 minutes, and 72 of 302 sales took under two:
+   staff open the session when the customer has already decided, so this is not the service time from the door. The page says
+   so when a fifth or more finish within two minutes.
+2. Salespeople: everyone who has a session, or is the salesperson on a complete bill (warroom `staff_id`), at the counted
+   branches and days. Sessions are keyed by the account's ERP staff id (a hand-made account by its SES id) so both sides meet.
+   Per person: bills in the ERP (all / with a device), sessions, bought, cancelled, open, bills of the branch their sessions
+   point at, % through SES, median minutes. People with bills and no session are tagged "ไม่ใช้ SES". The person who opened
+   the session and the one on the bill may differ, which the page notes.
+3. Same API (`usage` in `GET /api/reports/ses-coverage`), same counted days as D214.

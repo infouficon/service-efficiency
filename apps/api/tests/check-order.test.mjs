@@ -165,13 +165,17 @@ test('a run signs the waiting sessions FileMaker has a complete form for, then r
     assert.equal(second.signed, 1);
     assert.equal((await signedAt(notYet)).toISOString(), at(65).toISOString());
 
-    // 3. FileMaker fails: the schedule pauses 10 minutes, no request in between
+    // 3. FileMaker fails: the schedule pauses 10 minutes (on the clock it is given), no request in between
+    env.CHECK_ORDER_MINUTES = '1';
     failing = true;
     await service.tick(at(81));
     const count = requests.length;
-    await service.tick(at(95));
-    assert.equal(requests.length, count, 'paused');
     failing = false;
+    await service.tick(at(85));
+    assert.equal(requests.length, count, 'paused');
+    await service.tick(at(92));
+    assert.ok(requests.length > count, 'asks again after the pause');
+    delete env.CHECK_ORDER_MINUTES;
 
     // 4. after shop hours, once: the back-fill reaches 5 days back; the second night does not
     const night = new Date(Date.now() + 60_000);
@@ -179,8 +183,19 @@ test('a run signs the waiting sessions FileMaker has a complete form for, then r
     const fill = await new co.CheckOrderService(db, config).runOnce(night);
     assert.equal(fill.backfill, true);
     assert.equal((await signedAt(old)).toISOString(), at(-5 * 24 * 60 + 25).toISOString());
-    assert.ok(await db.setting.findUnique({ where: { name: 'checkOrderBackfill' } }));
+    assert.match((await db.setting.findUnique({ where: { name: 'checkOrderBackfill' } })).value, /^done:/);
     assert.equal((await new co.CheckOrderService(db, config).runOnce(night)).backfill, false);
+    // a claim another container holds right now is left alone; one left running by a process that died is taken again
+    await db.setting.update({ where: { name: 'checkOrderBackfill' }, data: { value: 'running:other' } });
+    assert.equal((await new co.CheckOrderService(db, config).runOnce(night)).backfill, false);
+    await db.$executeRaw`UPDATE Setting SET updatedAt = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE name = 'checkOrderBackfill'`;
+    assert.equal((await new co.CheckOrderService(db, config).runOnce(night)).backfill, true);
+    assert.match((await db.setting.findUnique({ where: { name: 'checkOrderBackfill' } })).value, /^done:/);
+    // not in the half hour before opening (08:45 Bangkok)
+    await db.setting.deleteMany({ where: { name: 'checkOrderBackfill' } });
+    const beforeOpening = new Date(night);
+    beforeOpening.setUTCHours(1, 45, 0, 0);
+    assert.equal((await new co.CheckOrderService(db, config).runOnce(beforeOpening)).backfill, false);
 
     // 5. nothing waiting: no request at all (unless another test left a bought session of its own in the last 24 hours)
     await db.customerSession.updateMany({ where: { branchId, checkOrderSignedAt: null }, data: { state: 'PRODUCT_SELECTION' } });

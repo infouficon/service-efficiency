@@ -2913,7 +2913,9 @@ session to the bill.
    waiting bill minus 30 minutes, and `_ModificationTimestamp` since the last read minus 5 minutes (a full read without it once
    an hour, so a bill number that arrives after the signature is still found). `$select` is the bill number and the two form
    fields only. A signature more than 5 minutes before the bill is not this bill's.
-3. The first run outside shop hours (22:00-09:00) reads back 40 days once, marked by the `checkOrderBackfill` setting.
+3. The first run after closing (it starts between 22:00 and 08:30) reads back 40 days once. The `checkOrderBackfill` setting
+   claims it (`running:`, so two containers never both run it) and marks it `done:`; a claim still `running` after 30 minutes
+   belongs to a process that died and is taken again. A session whose bill number is empty is never waiting.
 4. `CHECK_ORDER_SYNC=off` turns it off; it also stays off without `ERP_ODATA_*`.
 5. Timing adds the step "bill opened -> signed" and the whole sale (session -> signed: median, average, p90) over the signed
    sessions, with how many signed. A signature more than 3 hours after the bill (`LATE_SIGN_MIN`, a later pick-up) is counted

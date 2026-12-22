@@ -20,7 +20,8 @@ import { safeMessage } from '../warroom/warroom-sync.service';
  * 10 minutes' pause after a failure. Both filters are indexed: `_CreationTimestamp` from the oldest waiting bill, and
  * `_ModificationTimestamp` since the last read (overlapped), which the signature moves. Once an hour the second is left out, so a
  * session that got its bill number after the signature is still found. The first run outside shop hours also reads back
- * `BACKFILL_DAYS` days, once (a `Setting` row marks it). `CHECK_ORDER_SYNC=off` turns it all off.
+ * `BACKFILL_DAYS` days, once: a `Setting` row claims it (`running:`, so two containers never both run it) and marks it `done:`;
+ * a claim left `running` by a process that died is taken again after `STALE_CLAIM_MS`. `CHECK_ORDER_SYNC=off` turns it all off.
  */
 const TICK_MS = 60_000;
 const DEFAULT_MINUTES = 10;
@@ -28,6 +29,8 @@ const DEFAULT_MINUTES = 10;
 const HORIZON_MS = 24 * 3600_000;
 const BACKFILL_DAYS = 40;
 const BACKFILL_SETTING = 'checkOrderBackfill';
+/** A back-fill claim still `running` this long after it was taken belongs to a process that died. */
+const STALE_CLAIM_MS = 30 * 60_000;
 /** The bill header is created a little before SES hears of the bill. */
 const BEFORE_BILL_MS = 30 * 60_000;
 /** Each read starts this much before the end of the last one: late commits, clocks apart. */
@@ -40,9 +43,10 @@ const TIMEOUT_MS = 10_000;
 const PAUSE_MS = 10 * 60_000;
 /** A signature from well before the bill is not this bill's. */
 const EARLY_MS = 5 * 60_000;
-/** Shop hours (Bangkok, minutes): the back-fill waits until they are over. */
+/** Shop hours (Bangkok, minutes): the back-fill waits until they are over, and does not start in the half hour before opening. */
 const SHOP_OPEN = 9 * 60;
 const SHOP_CLOSE = 22 * 60;
+const BACKFILL_LAST_START = SHOP_OPEN - 30;
 
 export interface CheckOrderRun {
   backfill: boolean;
@@ -79,9 +83,10 @@ export function signedTimes(rows: Record<string, unknown>[]): Map<string, Date> 
   return out;
 }
 
-function inShopHours(at: Date): boolean {
+/** Whether the back-fill may start now: after closing, and not in the half hour before opening (Bangkok). */
+function backfillHours(at: Date): boolean {
   const minutes = (at.getUTCHours() * 60 + at.getUTCMinutes() + 7 * 60) % 1440;
-  return minutes >= SHOP_OPEN && minutes < SHOP_CLOSE;
+  return minutes >= SHOP_CLOSE || minutes < BACKFILL_LAST_START;
 }
 
 @Injectable()
@@ -132,7 +137,7 @@ export class CheckOrderService implements OnApplicationBootstrap, OnModuleDestro
     try {
       await this.runOnce(now);
     } catch (error) {
-      this.pausedUntil = Date.now() + PAUSE_MS;
+      this.pausedUntil = now.getTime() + PAUSE_MS;
       this.log.warn(`check order read failed: ${safeMessage(error)}; pausing for 10 minutes`);
     } finally {
       this.running = false;
@@ -141,26 +146,43 @@ export class CheckOrderService implements OnApplicationBootstrap, OnModuleDestro
 
   /** One read (the schedule's guards are in `tick`). */
   async runOnce(now = new Date()): Promise<CheckOrderRun> {
-    // the back-fill is claimed by creating its row, so two containers never both run it
-    const backfill =
-      !inShopHours(now) &&
-      !(await this.prisma.setting.findUnique({ where: { name: BACKFILL_SETTING } })) &&
-      (await this.prisma.setting.create({ data: { name: BACKFILL_SETTING, value: now.toISOString() } }).then(
-        () => true,
-        () => false,
-      ));
+    const claim = backfillHours(now) ? await this.claimBackfill(now) : null;
     try {
-      return await this.read(now, backfill);
+      const run = await this.read(now, claim !== null);
+      if (claim) await this.prisma.setting.updateMany({ where: { name: BACKFILL_SETTING, value: claim }, data: { value: `done:${now.toISOString()}` } });
+      return run;
     } catch (error) {
-      if (backfill) await this.prisma.setting.deleteMany({ where: { name: BACKFILL_SETTING } });
+      if (claim) await this.prisma.setting.deleteMany({ where: { name: BACKFILL_SETTING, value: claim } });
       throw error;
     }
+  }
+
+  /** Takes the one-time back-fill (creating its row wins; a stale `running` claim is dropped first). Null: done or taken. */
+  private async claimBackfill(now: Date): Promise<string | null> {
+    const row = await this.prisma.setting.findUnique({ where: { name: BACKFILL_SETTING } });
+    if (row?.value.startsWith('done:')) return null;
+    if (row) {
+      if (row.updatedAt.getTime() > Date.now() - STALE_CLAIM_MS) return null;
+      await this.prisma.setting.deleteMany({ where: { name: BACKFILL_SETTING, value: row.value } });
+      this.log.warn('check order: a back-fill claim was left running (process stopped?); taking it again');
+    }
+    const claim = `running:${now.toISOString()}`;
+    return this.prisma.setting.create({ data: { name: BACKFILL_SETTING, value: claim } }).then(
+      () => claim,
+      () => null,
+    );
   }
 
   private async read(now: Date, backfill: boolean): Promise<CheckOrderRun> {
     const horizon = new Date(now.getTime() - (backfill ? BACKFILL_DAYS * 86_400_000 : HORIZON_MS));
     const waiting = await this.prisma.customerSession.findMany({
-      where: { state: 'COMPLETED', posBillNo: { not: null }, checkOrderSignedAt: null, customerWalkInAt: { gte: horizon } },
+      where: {
+        state: 'COMPLETED',
+        checkOrderSignedAt: null,
+        customerWalkInAt: { gte: horizon },
+        // an empty bill number can never match a bill: it would keep the read going all day
+        AND: [{ posBillNo: { not: null } }, { posBillNo: { not: '' } }],
+      },
       select: { id: true, posBillNo: true, customerWalkInAt: true, posBillOpenedAt: true, billOpenedAt: true },
     });
     const full = backfill || !this.readTo || now.getTime() - this.fullAt >= FULL_EVERY_MS;

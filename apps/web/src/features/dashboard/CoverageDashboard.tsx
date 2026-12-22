@@ -38,8 +38,12 @@ interface Timing {
   avgMin: number | null;
   medianMin: number | null;
   p90Min: number | null;
-  steps: { select: number | null; stock: number | null; cashier: number | null };
+  steps: { select: number | null; stock: number | null; cashier: number | null; handover: number | null };
   buckets: { under2: number; to10: number; to30: number; over30: number };
+  /** D217: sessions whose customer signed the goods-receipt form in FileMaker, and the whole sale up to then */
+  signed: number;
+  signedLate: number;
+  endToEnd: { avgMin: number | null; medianMin: number | null; p90Min: number | null };
 }
 interface StaffUsage {
   staff: string;
@@ -299,7 +303,7 @@ export function CoverageDashboard({ user }: { user: MockUser }) {
 
               <section className="cov-card" aria-labelledby="cov-time-title">
                 <header className="cov-card-head">
-                  <h3 id="cov-time-title">เวลาต่อการขาย (จากเปิด session ถึงเปิดบิล)</h3>
+                  <h3 id="cov-time-title">เวลาต่อการขาย (เปิด session → เปิดบิล → ลูกค้าเซ็นรับ)</h3>
                 </header>
                 <TimingPanel usage={report.usage} />
               </section>
@@ -335,7 +339,10 @@ export function CoverageDashboard({ user }: { user: MockUser }) {
 
 const mins = (m: number | null) => (m === null ? '–' : m < 10 ? `${m.toFixed(1)} นาที` : `${Math.round(m)} นาที`);
 
-/** Median and average minutes per sale, the steps in their natural order (one hue, bars on one baseline), and the spread. */
+/**
+ * Median and average minutes per sale, to the bill and (D217) to the customer's signature on FileMaker's goods-receipt form, the
+ * steps in their natural order (one hue, bars on one baseline), and the spread.
+ */
 function TimingPanel({ usage }: { usage: Usage }) {
   const t = usage.timing;
   if (!t.timed) return <p className="cov-muted">ยังไม่มีการขายที่มีเวลาเปิดบิลในช่วงนี้</p>;
@@ -343,12 +350,15 @@ function TimingPanel({ usage }: { usage: Usage }) {
     { label: 'เปิด session → เลือกสินค้าเสร็จ', value: t.steps.select },
     { label: 'เลือกเสร็จ → คลังหาเจอ', value: t.steps.stock },
     { label: 'คลังหาเจอ → แคชเชียร์เปิดบิล', value: t.steps.cashier },
+    ...(t.signed ? [{ label: `เปิดบิล → ลูกค้าเซ็นรับ (${fmt(t.signed)} บิล)`, value: t.steps.handover }] : []),
   ];
   const top = Math.max(1, ...steps.map((x) => x.value ?? 0));
   const b = t.buckets;
   const quick = t.timed ? Math.round((100 * b.under2) / t.timed) : 0;
+  const e = t.endToEnd;
   return (
     <div className="cov-timing">
+      <span className="cov-timing-sub">ถึงเปิดบิล</span>
       <div className="cov-timing-figs">
         <div>
           <span className="cov-label">มัธยฐาน</span>
@@ -367,6 +377,31 @@ function TimingPanel({ usage }: { usage: Usage }) {
           <strong className="cov-tile-value">{fmt(t.timed)}</strong>
         </div>
       </div>
+      <span className="cov-timing-sub">ถึงลูกค้าเซ็นรับสินค้า (จบ process)</span>
+      {t.signed ? (
+        <div className="cov-timing-figs">
+          <div>
+            <span className="cov-label">มัธยฐาน</span>
+            <strong className="cov-tile-value">{mins(e.medianMin)}</strong>
+          </div>
+          <div>
+            <span className="cov-label">เฉลี่ย</span>
+            <strong className="cov-tile-value">{mins(e.avgMin)}</strong>
+          </div>
+          <div>
+            <span className="cov-label">90% เสร็จภายใน</span>
+            <strong className="cov-tile-value">{mins(e.p90Min)}</strong>
+          </div>
+          <div>
+            <span className="cov-label">เซ็นรับแล้ว</span>
+            <strong className="cov-tile-value">
+              {fmt(t.signed)} <span className="cov-of">/ {fmt(t.timed)}</span>
+            </strong>
+          </div>
+        </div>
+      ) : (
+        <p className="cov-muted">ยังไม่มีบิลที่ลูกค้าเซ็นฟอร์มตรวจรับสินค้าในช่วงนี้</p>
+      )}
       <div className="cov-steps" role="list" aria-label="เวลาเฉลี่ยแต่ละขั้น">
         {steps.map((x) => (
           <div className="cov-step" role="listitem" key={x.label}>
@@ -382,6 +417,11 @@ function TimingPanel({ usage }: { usage: Usage }) {
         &lt; 2 นาที {fmt(b.under2)} · 2–10 นาที {fmt(b.to10)} · 10–30 นาที {fmt(b.to30)} · &gt; 30 นาที {fmt(b.over30)}
         {quick >= 20 &&
           ` · ${quick}% จบภายใน 2 นาที: session ส่วนนี้น่าจะเปิดตอนลูกค้าตัดสินใจซื้อแล้ว ไม่ใช่ตอนลูกค้าเดินเข้าร้าน เวลานี้จึงไม่ใช่เวลาบริการจริง`}
+      </p>
+      <p className="cov-muted small">
+        เวลาเซ็นรับ = ตอนลูกค้าเซ็นฟอร์มตรวจรับสินค้าใน FileMaker Go แล้วกดยืนยัน (SES อ่านจาก FileMaker ทุก 10 นาที) ·
+        บิลที่ไม่ได้ใช้ฟอร์มนี้จะไม่มีเวลาเซ็น
+        {t.signedLate > 0 && ` · เซ็นหลังเปิดบิลเกิน 3 ชม. ${fmt(t.signedLate)} บิล (รับเครื่องทีหลัง) ไม่นับในเวลา`}
       </p>
     </div>
   );

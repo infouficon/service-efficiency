@@ -2895,3 +2895,26 @@ On Saturday 19/12 14:36-14:51 and Sunday 20/12 12:11-12:16, 14:22-14:53, 16:51 a
 2. Interactive transactions default to `maxWait` 10 s and `timeout` 15 s (`PrismaService`); those that name their own keep them.
 3. Every timer (FileMaker push, warroom sync, stock delta, ERP sync) catches and logs a failed run; the process logs an unhandled
    rejection instead of stopping.
+
+## D217 — The sale ends when the customer signs the goods-receipt form (2026-12-23)
+
+The dashboard (D215) timed a sale from opening the session to the bill. The real process goes on: staff set the device up for
+the customer, who then signs FileMaker's goods-receipt form (แบบฟอร์มตรวจรับสินค้า, layout `check order`, on FileMaker Go) and
+confirms; only then is the sale over. FileMaker already keeps that moment: the script `psos : print check order from staff`
+stores the signed PDF and sets `POS_front_sale.checkorderStatus = "complete"` and `checkorderTS` (server time). On 22/12, 67 of
+284 complete bills were signed (none online); of 12 SES bills 7 were, 11-41 minutes after the bill, against 2-5 minutes from the
+session to the bill.
+
+1. `CustomerSession.checkOrderSignedAt` keeps the signature time. `CheckOrderService` (reports) reads it from the ERP's OData for
+   SES's own bills; nothing changes in FileMaker.
+2. Reading follows the stock delta's rules (D209): only while a bought session of the last 24 hours has a bill number and no
+   signature, every `CHECK_ORDER_MINUTES` (10), one request at a time on the shared FileMaker turn, never around warroom's
+   pulls, no retry, 10 minutes' pause after a failure. Filters only on indexed fields: `_CreationTimestamp` from the oldest
+   waiting bill minus 30 minutes, and `_ModificationTimestamp` since the last read minus 5 minutes (a full read without it once
+   an hour, so a bill number that arrives after the signature is still found). `$select` is the bill number and the two form
+   fields only. A signature more than 5 minutes before the bill is not this bill's.
+3. The first run outside shop hours (22:00-09:00) reads back 40 days once, marked by the `checkOrderBackfill` setting.
+4. `CHECK_ORDER_SYNC=off` turns it off; it also stays off without `ERP_ODATA_*`.
+5. Timing adds the step "bill opened -> signed" and the whole sale (session -> signed: median, average, p90) over the signed
+   sessions, with how many signed. A signature more than 3 hours after the bill (`LATE_SIGN_MIN`, a later pick-up) is counted
+   apart and left out of the times. A bill without the form has no signature: normal, not an error.

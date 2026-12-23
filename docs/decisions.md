@@ -3681,3 +3681,14 @@ Decisions:
    plans (`skuCode` = UPC), it feeds the Step 5 accessory category `Apple Care+`. It is **not** marked "แนะนำ" by itself: staff confirm it with the customer like any card (D198).
 3. **Section 2 unchanged:** the `Software & AppleCare` taxonomy may still appear there (the Owner chose not to remove it). That card can still be an AppleCare of another
    model, which stays open as OQ-18 item 3.
+
+## D218 — Step 2 customer history is looked up in Floor Assist first (2026-12-23)
+
+Owner instruction via `/grill-me`: "step 2 สินค้า Apple ที่ใช้ ตอนค้นหาเบอร์เพื่อดูประวัติการค้นหา ให้ค้นหาจาก" Floor Assist v2; all six proposed answers accepted. Owner said to guess the device category from product names.
+
+1. **Source:** `GET /customer-lookup?phone=` (new, server side) calls Floor Assist `POST /api/customer-history` and merges it with the SES history of D135/D202 (union). The web Step 2 now calls this endpoint instead of `/sessions/customer-history` (that route stays).
+2. **Phone privacy (changes OQ-18 item 1):** sending the customer's phone to Floor Assist is allowed for this lookup only, from the server. The phone is never logged and the answer is never cached (`ttl 0`). The Floor Assist token stays server-side (D216).
+3. **Categories:** the answer's `owned[]` entries in group `devices` map by taxonomy family (iPhone, iPad, Mac, Watch, Air Pod→AirPods). Apple TV, HomePod and AirTag, and any gap, are guessed from product names of `purchases[]` (Apple brand, or a name that starts with "Apple" because the brand column is sometimes wrong). Staff can still add or remove categories.
+4. **Purchase card:** `purchases[]` are added to the history card (`id` `fa-<bill>-<upc>-<n>`), newest first, together with SES purchases. The same bill line twice is kept as two rows.
+5. **Failure:** Floor Assist not configured, slow or down gives the SES answer only, with no error shown. The reply carries `source` (`floor-assist`, `ses`, `both`, `none`).
+6. Known limits: product-name guessing can be wrong (names are free text); a purchase that exists in both SES and Floor Assist can show twice in the card.

@@ -92,6 +92,7 @@ export class FloorAssistClient {
     } catch {
       throw new FloorAssistError('Floor Assist sent a body that is not JSON');
     }
+    if (ttlMs <= 0) return value as T; // D218: answers tied to a customer's phone are never kept
     if (this.cache.size >= CACHE_MAX) {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);

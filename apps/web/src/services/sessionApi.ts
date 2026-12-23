@@ -283,7 +283,7 @@ export async function fetchCustomerHistoryApi(
     return { phone: '', currentAppleDevices: null, purchaseHistory: [] };
   }
   return api<CustomerHistoryResponse>(
-    `/sessions/customer-history?phone=${encodeURIComponent(phone.trim())}`,
+    `/customer-lookup?phone=${encodeURIComponent(phone.trim())}`,
   );
 }
 

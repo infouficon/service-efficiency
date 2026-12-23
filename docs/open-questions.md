@@ -81,7 +81,7 @@ latest FileMaker answer is `CANCELLED (บิลพัก)`, ask for confirmatio
 ## OQ-18 — Floor Assist: brand ranking by customer, and sending the session back (D216)
 
 1. `GET /api/accessories` takes a `customer_id` (POS `invcust_id`) to rank by the customer's preferred brands (STG-62). Getting it means sending the customer's
-   phone to `POST /api/customer-history` of Floor Assist, which answers with personal data. D216 does not do it. Should Step 3 do it?
+   phone to `POST /api/customer-history` of Floor Assist, which answers with personal data. D216 does not do it. Should Step 3 do it? (Step 2's phone lookup does send the phone, D218.)
 2. Floor Assist keeps its own sessions (`POST /api/sessions`, `POST /api/sessions/{id}/items/shown`). D216 does not send SES sessions or the cards shown
    there. Does Floor Assist want them (and which fields), or is the read-only use enough?
 3. Section 2 for accessory taxonomies lists the results of a text search (`/api/products/search`) filtered by taxonomy, so it can show a product that does not fit

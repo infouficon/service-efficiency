@@ -1,13 +1,14 @@
 import { Module } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
 import { SessionsModule } from '../sessions/sessions.module';
+import { CustomerHistoryService } from './customer-history.service';
 import { FloorAssistClient } from './floor-assist.client';
-import { RecommendationsController } from './recommendations.controller';
+import { CustomerLookupController, RecommendationsController } from './recommendations.controller';
 import { RecommendationsService } from './recommendations.service';
 
 @Module({
   imports: [AccountsModule, SessionsModule],
-  controllers: [RecommendationsController],
-  providers: [FloorAssistClient, RecommendationsService],
+  controllers: [RecommendationsController, CustomerLookupController],
+  providers: [FloorAssistClient, RecommendationsService, CustomerHistoryService],
 })
 export class RecommendationsModule {}

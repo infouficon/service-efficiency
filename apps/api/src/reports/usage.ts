@@ -99,7 +99,7 @@ export function timingOf(sessions: UsageSession[]): Timing {
     totals.push(total);
     if (total < 2) buckets.under2 += 1;
     else if (total < 10) buckets.to10 += 1;
-    else if (total < 30) buckets.to30 += 1;
+    else if (total <= 30) buckets.to30 += 1;
     else buckets.over30 += 1;
     const a = minutes(s.walkInAt, s.selectedAt);
     const b = minutes(s.selectedAt, s.foundAt);

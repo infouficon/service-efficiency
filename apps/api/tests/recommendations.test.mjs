@@ -44,6 +44,14 @@ function fakeClient(overrides = {}) {
             { taxonomy: 'Audio|Headphones & Speakers', group: 'apple_accessories' },
           ],
         };
+      if (path === '/api/products/search' && String(query.q).startsWith('AppleCare+ for'))
+        return {
+          results: [
+            { upc: 'ac-promax', product_name: 'AppleCare+ for iPhone 17 Pro Max', taxonomy: 'Software & AppleCare', price_sell: 7790 },
+            { upc: 'ac-pro', product_name: 'AppleCare+ for iPhone 17 Pro', taxonomy: 'Software & AppleCare', price_sell: 7790 },
+            { upc: 'ac-other', product_name: 'AppleCare+ for iPhone 17 Pro', taxonomy: 'Others|Others', price_sell: 1 },
+          ],
+        };
       if (path === '/api/products/search')
         return {
           results: [
@@ -79,7 +87,10 @@ test('D216: cards come from Floor Assist; owned, shown and non-ecosystem taxonom
   assert.equal(result.groups[0].productName, 'iPhone 17 Pro');
   assert.deepEqual(
     result.groups[0].cards.map((c) => [c.id, c.category, c.accessoryCategory, c.skuCode, c.variants.length]),
-    [['iphone-case', 'เคส', 'Case', '1', 2]],
+    [
+      ['applecare', 'AppleCare+', 'Apple Care+', 'ac-pro', 1],
+      ['iphone-case', 'เคส', 'Case', '1', 2],
+    ],
   );
   assert.deepEqual(result.additional.map((c) => [c.id, c.skuCode]), [
     ['eco-air-pod-gen', 'airpods4'],
@@ -96,4 +107,15 @@ test('D216: not configured or Floor Assist down gives available:false and never 
   assert.deepEqual(off, { available: false, groups: [], additional: [] });
   const down = await new RecommendationsService(sessions, fakeClient({ fail: true })).forSession({}, 's1');
   assert.equal(down.available, false);
+});
+
+test('D217: no AppleCare card when Floor Assist has none for exactly this model', async () => {
+  const client = fakeClient();
+  const get = client.get.bind(client);
+  client.get = async (path, query) =>
+    path === '/api/products/search' && String(query.q).startsWith('AppleCare+ for')
+      ? { results: [{ upc: 'x', product_name: 'AppleCare+ for iPhone 17 Pro Max', taxonomy: 'Software & AppleCare', price_sell: 7790 }] }
+      : get(path, query);
+  const result = await new RecommendationsService(sessions, client).forSession({}, 's1');
+  assert.deepEqual(result.groups[0].cards.map((c) => c.id), ['iphone-case']);
 });

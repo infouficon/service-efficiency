@@ -3668,3 +3668,16 @@ Decisions:
 6. **Failure never blocks a sale.** Not configured, timeout, HTTP error: the API answers `available:false`; the step says the list cannot be loaded and offers
    "ลองใหม่" and "ไปขั้นตอนถัดไป" (which keeps the records already saved). The records the staff choose are still saved in SES only (D198, D203);
    nothing is written back to Floor Assist (no `POST /api/sessions`, no `items/shown`).
+
+## D217 — Step 3: the first card of each main product is its own AppleCare+ (2026-12-23)
+
+Staff and Owner asked via `/grill-me`: "ให้สินค้าแรกที่แนะนำเป็น Apple care ของสินค้ารุ่นนั้นๆ". Extends D216.
+
+Decisions:
+1. **Source:** `GET /api/products/search?q=AppleCare+ for <model>` of Floor Assist (the accessories endpoint has no AppleCare slot). Only a result of taxonomy
+   `Software & AppleCare` whose name after "for" equals the model name exactly (case and spacing ignored) is used, so a near model is never offered
+   (iPhone 17 Pro never gets the Pro Max plan). No exact match: no AppleCare card, no message; the other cards are unchanged.
+2. **Card:** the first card of every main product in Section 1, titled "AppleCare+", id `applecare` (so a saved record finds it), its options are the matching
+   plans (`skuCode` = UPC), it feeds the Step 5 accessory category `Apple Care+`. It is **not** marked "แนะนำ" by itself: staff confirm it with the customer like any card (D198).
+3. **Section 2 unchanged:** the `Software & AppleCare` taxonomy may still appear there (the Owner chose not to remove it). That card can still be an AppleCare of another
+   model, which stays open as OQ-18 item 3.

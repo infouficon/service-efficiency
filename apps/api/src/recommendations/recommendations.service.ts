@@ -75,6 +75,14 @@ const ADDITIONAL_GROUPS = new Set(['devices', 'apple_accessories']);
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+const APPLECARE_TAXONOMY = 'Software & AppleCare';
+const normModel = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+/** "AppleCare+ for iPhone 17 Pro" / "AppleCare Protection Plan for …" -> the model that follows "for". */
+function appleCareModel(productName: string): string | null {
+  const m = /^applecare\+?\s+(?:protection plan\s+)?for\s+(.+)$/i.exec(productName.trim());
+  return m ? normModel(m[1]) : null;
+}
+
 function currentDevicesOf(
   events: { eventType: string; metadata: unknown }[],
 ): string[] {
@@ -155,9 +163,14 @@ export class RecommendationsService {
         limit_per_slot: LIMIT_PER_SLOT,
       });
       const cards: RecommendationCard[] = [];
+      let slotCards = 0;
+      // D217: AppleCare+ of this very model is always the first card, when Floor Assist has one
+      const appleCare = await this.appleCareOf(name);
+      if (appleCare) cards.push(appleCare);
       for (const slot of data.slots ?? []) {
         const items = slot.items ?? [];
-        if (items.length === 0 || cards.length >= SLOTS_PER_PRODUCT) continue;
+        if (items.length === 0 || slotCards >= SLOTS_PER_PRODUCT) continue;
+        slotCards += 1;
         shownTaxonomies.add(slot.taxonomy);
         const variants = items.map((i) => ({
           skuCode: i.upc,
@@ -241,6 +254,44 @@ export class RecommendationsService {
       });
     }
     return cards;
+  }
+
+  /** D217: only the AppleCare whose model is exactly this one; a near model (17 Pro vs 17 Pro Max) is never offered. */
+  private async appleCareOf(
+    productName: string,
+  ): Promise<RecommendationCard | null> {
+    try {
+      const found = await this.floorAssist.get<FaSearch>('/api/products/search', {
+        q: `AppleCare+ for ${productName}`,
+        limit: 24,
+      });
+      const variants = (found.results ?? [])
+        .filter(
+          (r) =>
+            r.taxonomy === APPLECARE_TAXONOMY &&
+            typeof r.price_sell === 'number' &&
+            appleCareModel(r.product_name) === normModel(productName),
+        )
+        .map((r) => ({
+          skuCode: r.upc,
+          name: r.product_name,
+          price: r.price_sell as number,
+        }));
+      if (variants.length === 0) return null;
+      return {
+        id: 'applecare',
+        category: 'AppleCare+',
+        brand: 'Apple',
+        skuCode: variants[0].skuCode,
+        name: variants[0].name,
+        price: variants[0].price,
+        accessoryCategory: 'Apple Care+',
+        variants,
+      };
+    } catch (error) {
+      if (error instanceof FloorAssistError) return null;
+      throw error;
+    }
   }
 
   private async accessoryProducts(

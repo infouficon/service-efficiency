@@ -473,7 +473,7 @@ function StaffTable({ staff, basis, hasBills }: { staff: StaffUsage[]; basis: Ba
                   <td className="num">{fmt(p.bought)}</td>
                   <td className="num">{fmt(p.cancelled)}</td>
                   <td className="num">{fmt(p.open)}</td>
-                  <td className="num">{fmt(p.matched)}</td>
+                  <td className="num">{hasBills ? fmt(p.matched) : '–'}</td>
                   <td>
                     {hasBills && bills > 0 ? (
                       <div className="cov-share">

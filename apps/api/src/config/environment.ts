@@ -32,6 +32,15 @@ export function validateEnvironment(config: Record<string, unknown>) {
       );
     }
   }
+  const floorAssistUrl = String(config.FLOOR_ASSIST_BASE_URL ?? '').trim();
+  if (floorAssistUrl) {
+    try {
+      const url = new URL(floorAssistUrl);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+    } catch {
+      throw new Error('FLOOR_ASSIST_BASE_URL must be an HTTP(S) URL');
+    }
+  }
   return {
     ...config,
     PORT: port,

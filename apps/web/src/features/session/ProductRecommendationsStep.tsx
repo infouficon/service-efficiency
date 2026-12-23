@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Check,
   ChevronDown,
@@ -10,32 +10,109 @@ import {
 import { Button } from '../../components/ui';
 import type { MockSession } from '../../types/session';
 import {
-  getMainProductRecommendations,
-  getAdditionalEcosystemItems,
+  fetchProductRecommendationsApi,
+  type AdditionalEcosystemItem,
+  type ProductRecommendations,
+  type RecommendationItem,
   type RecommendationVariant,
   type AdditionalItemStatus,
 } from './recommendations';
+
+type Records = Array<{
+  id: string;
+  name: string;
+  skuCode: string;
+  section: 'MAIN' | 'ADDITIONAL';
+  status: 'RECOMMENDED' | 'INTERESTED' | 'OWNED' | 'OLD_MODEL' | 'NONE';
+}>;
 
 interface ProductRecommendationsStepProps {
   session: MockSession;
   busy: boolean;
   onProceed: (
     interestedAccessories: Record<string, string>,
-    records: Array<{
-      id: string;
-      name: string;
-      skuCode: string;
-      section: 'MAIN' | 'ADDITIONAL';
-      status: 'RECOMMENDED' | 'INTERESTED' | 'OWNED' | 'OLD_MODEL' | 'NONE';
-    }>,
+    records: Records,
   ) => void;
 }
 
-export function ProductRecommendationsStep({
+/** D216: loads the cards from Floor Assist (through our API); a failure never blocks the sale. */
+export function ProductRecommendationsStep(
+  props: ProductRecommendationsStepProps,
+) {
+  const sessionId = props.session.id ?? props.session.reference;
+  const [data, setData] = useState<ProductRecommendations | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setData(null);
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchProductRecommendationsApi(sessionId)
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, attempt]);
+
+  if (!data && !failed) {
+    return (
+      <div role="status" style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
+        กำลังดึงรายการสินค้าแนะนำ…
+      </div>
+    );
+  }
+  if (failed || !data || !data.available) {
+    return (
+      <div
+        role="alert"
+        style={{
+          padding: '1.5rem',
+          border: '1px solid #e2e8f0',
+          borderRadius: '12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+          alignItems: 'flex-start',
+        }}
+      >
+        <strong>ดึงรายการสินค้าแนะนำไม่ได้ในขณะนี้</strong>
+        <span style={{ color: '#64748b', fontSize: '14px' }}>
+          ไปขั้นตอนถัดไปได้เลย การขายไม่ถูกบล็อก หรือกดลองใหม่
+        </span>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <Button variant="secondary" onClick={retry} disabled={props.busy}>
+            ลองใหม่
+          </Button>
+          <Button
+            onClick={() =>
+              props.onProceed({}, props.session.recommendationRecords ?? [])
+            }
+            disabled={props.busy}
+          >
+            ไปขั้นตอนถัดไป <ArrowRight size={16} />
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return <ProductRecommendationsView {...props} data={data} />;
+}
+
+function ProductRecommendationsView({
   session,
   busy,
   onProceed,
-}: ProductRecommendationsStepProps) {
+  data,
+}: ProductRecommendationsStepProps & { data: ProductRecommendations }) {
   // Extract all main products from session selection
   const mainProducts = useMemo(() => {
     const items = session.selection?.items || [];
@@ -54,16 +131,21 @@ export function ProductRecommendationsStep({
     return [{ index: 0, id: 'item-default', name: 'สินค้าทั่วไป' }];
   }, [session.selection?.items]);
 
-  // Generate 3 recommendations for EACH main product
+  // D216: the cards Floor Assist gave for EACH main product (matched by model name, then by position)
   const mainProductGroups = useMemo(() => {
-    return mainProducts.map((p) => ({
-      product: p,
-      recommendations: getMainProductRecommendations(p.name, `p-${p.index}`),
-    }));
-  }, [mainProducts]);
+    return mainProducts.map((p) => {
+      const group =
+        data.groups.find((g) => g.productName === p.name) ??
+        data.groups[p.index];
+      const recommendations: RecommendationItem[] = (group?.cards ?? []).map(
+        (card) => ({ ...card, id: `p-${p.index}-${card.id}` }),
+      );
+      return { product: p, recommendations };
+    });
+  }, [mainProducts, data.groups]);
 
-  // Additional ecosystem items
-  const additionalItems = useMemo(() => getAdditionalEcosystemItems(), []);
+  // D216: other products of the ecosystem, ranked by Floor Assist
+  const additionalItems: AdditionalEcosystemItem[] = data.additional;
 
   // State: tracking collapsed main product groups
   const [collapsedGroups, setCollapsedGroups] = useState<

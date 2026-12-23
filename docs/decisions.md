@@ -3640,3 +3640,31 @@ The owner asked for the average time per bill and who uses SES, on the D214 page
    point at, % through SES, median minutes. People with bills and no session are tagged "ไม่ใช้ SES". The person who opened
    the session and the one on the bill may differ, which the page notes.
 3. Same API (`usage` in `GET /api/reports/ses-coverage`), same counted days as D214.
+
+## D216 — Step 3 product recommendations come from Floor Assist v2, no mock data (2026-12-23)
+
+Staff and Owner asked via `/grill-me`: "แก้ไขการ mock data step แนะนำสินค้า ให้ลบออกทั้งหมด เป็นการส่งและดึง data ข้อมูลสินค้า แบบใน docs"
+(Floor Assist v2 API, `https://uficon-nbp-v2-xuvbdxggia-as.a.run.app/docs`). Replaces the hard-coded cards of D153.
+
+Decisions:
+1. **No mock data.** `recommendations.ts` keeps only types and the call to our API. Nothing is shown when Floor Assist gives nothing.
+2. **Proxy, not the browser.** `GET /sessions/:id/recommendations` (any signed-in role that can see the session; branch rule as `GET /sessions/:id`).
+   The API calls Floor Assist with the `X-Sync-Token` header. The token is `FLOOR_ASSIST_TOKEN` (env, Coolify, never in git, never sent to the
+   browser, never logged); `FLOOR_ASSIST_BASE_URL` is optional. Calls are read-only (`GET`, and `POST /api/opportunity` which only reads),
+   with an 8 s timeout and a 5 minute in-memory cache (devices 10 min, taxonomies 1 h).
+3. **What is sent is read from the session on the server**, never from the client: the model names of the session's items, and the devices the
+   customer owns (`currentAppleDevices` of the `SESSION_CREATED` event, D134). The customer's phone is not sent (no `customer_id` brand
+   ranking, STG-62: see OQ-18).
+4. **Section 1, per main product:** `GET /api/accessories?model=…&taxonomy=…&limit_per_slot=12`. The `taxonomy` comes from matching the model name against
+   `GET /api/devices`; with no match only `model` is sent. One slot = one card (at most 6 per product); its items are the options
+   (`skuCode` = UPC). Card titles come from a Thai label table, and the taxonomy feeds a Step 5 accessory category
+   (`taxonomy-labels.ts`). Card ids are stable (`p-<index>-<taxonomy slug>`), so a saved `recommendationRecords` row finds its card again.
+   Records saved before this change carry the old mock ids and simply do not match any card.
+5. **Section 2, other products:** `POST /api/opportunity` with `owned` = the customer's devices and `interested` = the session's model names
+   gives taxonomies ranked by score. Kept: groups `devices` and `apple_accessories` (from `GET /api/taxonomies`), minus taxonomies already shown in
+   Section 1, minus the main products' and the owned devices' taxonomies, minus `Others|…` and `Access|…`. At most 4 cards. `devices`
+   taxonomies list `GET /api/devices` models (`skuCode` = Floor Assist device id, price = `priceFrom`); `apple_accessories` taxonomies list
+   `GET /api/products/search` results of that taxonomy (`skuCode` = UPC). A taxonomy with no product gives no card.
+6. **Failure never blocks a sale.** Not configured, timeout, HTTP error: the API answers `available:false`; the step says the list cannot be loaded and offers
+   "ลองใหม่" and "ไปขั้นตอนถัดไป" (which keeps the records already saved). The records the staff choose are still saved in SES only (D198, D203);
+   nothing is written back to Floor Assist (no `POST /api/sessions`, no `items/shown`).

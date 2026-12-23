@@ -77,3 +77,12 @@ With D72 the warroom accessory categories ("Apple Accy", 577 SKUs) become real S
 When the cashier cancels the held bill in FileMaker, the order in SES stays `SENT_TO_CASHIER` (D121) and ADMIN still sees the button
 "ปิดการขาย (แทน U•POS)". Pressing it records a sale for a bill that no longer exists in U•POS. Should the button be hidden while the
 latest FileMaker answer is `CANCELLED (บิลพัก)`, ask for confirmation with a warning, or stay as it is (ADMIN knows best)?
+
+## OQ-18 — Floor Assist: brand ranking by customer, and sending the session back (D216)
+
+1. `GET /api/accessories` takes a `customer_id` (POS `invcust_id`) to rank by the customer's preferred brands (STG-62). Getting it means sending the customer's
+   phone to `POST /api/customer-history` of Floor Assist, which answers with personal data. D216 does not do it. Should Step 3 do it?
+2. Floor Assist keeps its own sessions (`POST /api/sessions`, `POST /api/sessions/{id}/items/shown`). D216 does not send SES sessions or the cards shown
+   there. Does Floor Assist want them (and which fields), or is the read-only use enough?
+3. Section 2 for accessory taxonomies lists the results of a text search (`/api/products/search`) filtered by taxonomy, so it can show a product that does not fit
+   the customer's device (for example AppleCare for another product). Does Floor Assist have an endpoint that lists products by taxonomy for a device?

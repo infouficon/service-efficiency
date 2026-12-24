@@ -1,3 +1,4 @@
+import { MapsLinkError, resolveMapsLink } from './maps-link';
 import {
   BadRequestException,
   ConflictException,
@@ -737,6 +738,21 @@ export class AccountsService {
       if (!branch) throw new NotFoundException('ไม่พบสาขา');
       return tx.branch.update({ where: { id }, data: { latitude, longitude } });
     });
+  }
+
+  /** D222: ADMIN pastes a Google Maps link; the position found in it is returned (nothing is saved until ADMIN saves it). */
+  async locationFromMapsLink(token: string | undefined, url: string) {
+    await this.transaction(async (tx) => {
+      const actor = await this.actor(tx, token);
+      if (!actor.roles.some((r) => r.roleCode === 'ADMIN'))
+        throw new ForbiddenException();
+    });
+    try {
+      return await resolveMapsLink(url);
+    } catch (error) {
+      if (error instanceof MapsLinkError) throw new BadRequestException(error.message);
+      throw error;
+    }
   }
 
   async getAuditLogs(limit = 200) {

@@ -116,3 +116,8 @@ export class BranchLocationDto {
   @Max(180)
   longitude!: number | null;
 }
+
+/** D222: a pasted Google Maps link to read a branch's position from. */
+export class MapsLinkDto {
+  @IsString() @MinLength(10) @MaxLength(1000) url!: string;
+}

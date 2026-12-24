@@ -107,6 +107,9 @@ export function AdminHub({
   const [locBranch, setLocBranch] = useState<ManagedBranch | null>(null);
   const [locLat, setLocLat] = useState('');
   const [locLng, setLocLng] = useState('');
+  const [locLink, setLocLink] = useState('');
+  const [locReading, setLocReading] = useState(false);
+  const [locError, setLocError] = useState('');
   // D85: the last real ERP import, to explain why ERP accounts may still have no LINE (it comes from the ERP at sync time)
   const [erpLast, setErpLast] = useState<{
     startedAt: string;
@@ -514,6 +517,8 @@ export function AdminHub({
                                   setLocBranch(b);
                                   setLocLat(b.latitude != null ? String(b.latitude) : '');
                                   setLocLng(b.longitude != null ? String(b.longitude) : '');
+                                  setLocLink('');
+                                  setLocError('');
                                 }}
                               >
                                 {b.latitude != null && b.longitude != null ? 'ตั้งค่าแล้ว · แก้ไข' : 'ยังไม่ตั้งพิกัด'}
@@ -887,9 +892,42 @@ export function AdminHub({
             }}
           >
             <Notice>
-              ใช้เรียงสาขาที่ใกล้ที่สุดในหน้า "ตรวจราคา/สต็อก" (เปิด Google Maps กดค้างที่ร้านเพื่อคัดลอกละติจูด,ลองจิจูด)
-              ปล่อยว่างทั้งสองช่องเพื่อล้างพิกัด ตั้งค่าได้แม้สาขาซิงก์จาก ERP
+              ใช้เรียงสาขาที่ใกล้ที่สุดในหน้า "ตรวจราคา/สต็อก" วางลิงก์ Google Maps ของสาขา (ลิงก์ที่ปุ่ม "แชร์" ให้ก็ได้)
+              แล้วกด "อ่านพิกัด" ตรวจตำแหน่งแล้วกดบันทึก หรือกรอกตัวเลขเองก็ได้ ปล่อยว่างทั้งสองช่องเพื่อล้างพิกัด
+              ตั้งค่าได้แม้สาขาซิงก์จาก ERP
             </Notice>
+            <label>
+              ลิงก์ Google Maps
+              <input
+                type="url"
+                maxLength={1000}
+                placeholder="https://maps.app.goo.gl/..."
+                value={locLink}
+                onChange={(e) => setLocLink(e.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <Button
+                variant="secondary"
+                disabled={busy || locReading || !locLink.trim()}
+                onClick={() => {
+                  setLocReading(true);
+                  setLocError('');
+                  api<{ latitude: number; longitude: number }>('/branches/location-from-link', 'POST', {
+                    url: locLink.trim(),
+                  })
+                    .then((found) => {
+                      setLocLat(String(found.latitude));
+                      setLocLng(String(found.longitude));
+                    })
+                    .catch((e: unknown) => setLocError(e instanceof Error ? e.message : 'อ่านพิกัดไม่สำเร็จ'))
+                    .finally(() => setLocReading(false));
+                }}
+              >
+                {locReading ? 'กำลังอ่าน…' : 'อ่านพิกัด'}
+              </Button>
+            </div>
+            {locError && <Notice>{locError}</Notice>}
             <label>
               ละติจูด (เช่น 13.7563)
               <input inputMode="decimal" value={locLat} onChange={(e) => setLocLat(e.target.value)} />
@@ -898,6 +936,17 @@ export function AdminHub({
               ลองจิจูด (เช่น 100.5018)
               <input inputMode="decimal" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
             </label>
+            {Number.isFinite(Number(locLat)) && Number.isFinite(Number(locLng)) && locLat.trim() && locLng.trim() && (
+              <p>
+                <a
+                  href={`https://www.google.com/maps?q=${encodeURIComponent(locLat.trim())},${encodeURIComponent(locLng.trim())}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  ดูตำแหน่งบนแผนที่
+                </a>
+              </p>
+            )}
             <div className="actions">
               <Button type="submit" disabled={busy}>
                 บันทึก

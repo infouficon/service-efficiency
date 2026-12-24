@@ -89,5 +89,5 @@ latest FileMaker answer is `CANCELLED (บิลพัก)`, ask for confirmatio
 
 ## OQ-19 — Branch positions for the stock check (D221)
 
-1. ADMIN has to enter the latitude and longitude of every branch (Admin → branches → "พิกัด"); until then the nearest-branch order only works for branches with a position, and the rest are listed last. Who enters them, and should they come from the ERP instead?
+1. ADMIN has to enter the latitude and longitude of every branch (Admin → branches → "พิกัด"; a Google Maps link can be pasted, D222); until then the nearest-branch order only works for branches with a position, and the rest are listed last. Who enters them, and should they come from the ERP instead?
 2. Distance is a straight line, not the drive time. Is that enough for staff to choose which branch to call?

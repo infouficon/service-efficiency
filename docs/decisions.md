@@ -3751,3 +3751,13 @@ Owner instruction via `/grill-me`: "เพิ่มเมนูใน navbar เ
 5. **Order of branches:** the staff's own branch first, then every other active branch by straight-line distance (haversine) from it, then branches without a position (by code). All branches are listed; branches with stock are highlighted. A staff account without a branch (ADMIN) gets the list by branch code, no distances.
 6. **Position of a branch (migration `202612240001_branch_location`):** `Branch.latitude` / `Branch.longitude` (nullable). ADMIN sets them in Admin → branches ("พิกัด" column) through `PUT /branches/:id/location`; both or neither; also for ERP-managed branches. Nothing is invented: until ADMIN fills them the branch shows "ยังไม่ตั้งพิกัด" and goes last (OQ-19).
 7. **Scanning:** the phone camera (zxing, same lazy-loaded module as D108) reads EAN-13/EAN-8/UPC-A/UPC-E/Code 128/Code 39, one code at a time; a field to type or paste the code is the fallback; "สแกนชิ้นถัดไป" scans again.
+
+## D222 — Branch position can be entered as a Google Maps link (2026-12-24)
+
+Owner question via `/grill-me`: "พิกัดสาขาให้ใส่เป็น link google map เพื่อเปรียบเทียบได้ไหม"; all five proposed answers accepted. Extends D221 item 6.
+
+1. **Stored:** still only `Branch.latitude` / `Branch.longitude` (no migration); the link itself is not kept.
+2. **Reading:** `POST /branches/location-from-link {url}` (ADMIN) returns the position found in the link and saves nothing. Forms read: `!3d<lat>!4d<lng>` (the pin, preferred), `@<lat>,<lng>`, `?q=` / `ll=` / `query=` / `center=`. Values out of range are refused.
+3. **Short links** (`maps.app.goo.gl`, `goo.gl/maps`): the server follows the redirect itself, only to Google Maps hosts over https, at most 3 hops, 5 s, no cookies or tokens, never reading the page body. Any other host, a loop or a failure is refused with "open it in the browser and paste the full link, or type the numbers".
+4. **No position in the link** (e.g. only a place name): refused with that message. No geocoding service (it needs a key and costs money) and no guessing.
+5. **Screen:** Admin → branches → "พิกัด": a Google Maps link field and "อ่านพิกัด" fill the latitude and longitude fields, with a "ดูตำแหน่งบนแผนที่" link to check them; ADMIN still presses save. The number fields remain as the fallback.

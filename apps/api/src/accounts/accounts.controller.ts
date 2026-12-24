@@ -22,6 +22,7 @@ import { SESSION_MS } from './password';
 import {
   BranchDto,
   BranchLocationDto,
+  MapsLinkDto,
   BranchRegistrationDto,
   ChangePasswordDto,
   LoginDto,
@@ -225,6 +226,13 @@ export class AccountsController {
     @Body() body: BranchLocationDto,
   ) {
     return this.accounts.setBranchLocation(token(request), id, body.latitude, body.longitude);
+  }
+  /** D222: the position written in (or behind) a pasted Google Maps link; ADMIN. Declared before `branches/:id/...`. */
+  @Post('branches/location-from-link') locationFromLink(
+    @Req() request: Request,
+    @Body() body: MapsLinkDto,
+  ) {
+    return this.accounts.locationFromMapsLink(token(request), body.url);
   }
   @Get('admin/audit-logs')
   async getAuditLogs(

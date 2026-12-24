@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import type { PublicAccount } from '../accounts/accounts.service';
+import { SerialCheckService } from '../warroom/serial-check.service';
 import { FloorAssistClient, FloorAssistError } from '../recommendations/floor-assist.client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProductsService } from '../products/products.service';
@@ -29,6 +31,18 @@ export interface BranchStock {
   stock: number | null;
   stockSource: 'unlimited' | 'erp' | 'manual' | null;
   asOf: Date | null;
+  /** D223: the scanned serial is physically in this branch's stock record */
+  holdsSerial: boolean;
+}
+
+/** D223: what was found for a scanned Serial No. / IMEI (asked of FileMaker). */
+export interface SerialFound {
+  sn: string;
+  state: 'found' | 'not-found' | 'unavailable';
+  reason?: string;
+  branchCode?: string | null;
+  branchName?: string | null;
+  stockStatus?: string;
 }
 
 export interface StockCheck {
@@ -46,6 +60,8 @@ export interface StockCheck {
   promotionStatus: 'ok' | 'unavailable';
   hasOwnBranch: boolean;
   branches: BranchStock[];
+  /** D223: present when the code looked like a Serial No. / IMEI and no SKU carries it as a barcode */
+  serial: SerialFound | null;
 }
 
 /** dd/mm/yyyy (Floor Assist) -> yyyy-mm-dd, or null */
@@ -58,6 +74,12 @@ function isoDay(text?: string | null): string | null {
 /** The day it is in Bangkok, from the server clock (never the client's). */
 function bangkokToday(now: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(now);
+}
+
+/** D223: an IMEI (15 digits) or an Apple serial (starts with a letter, 8-20 letters and digits), D124/D125. A UPC (12-13 digits) is neither. */
+export function looksLikeSerial(code: string): boolean {
+  const c = code.trim().toUpperCase();
+  return /^\d{15}$/.test(c) || /^[A-Z][A-Z0-9]{7,19}$/.test(c);
 }
 
 export function distanceKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
@@ -81,19 +103,33 @@ export class StockCheckService {
     private readonly prisma: PrismaService,
     private readonly products: ProductsService,
     private readonly floorAssist: FloorAssistClient,
+    private readonly serials: SerialCheckService,
   ) {}
 
-  async check(ownBranchId: string | null, rawCode: string, now: Date = new Date()): Promise<StockCheck> {
-    const code = rawCode.trim();
-    const sku = code
-      ? await this.prisma.productSku.findFirst({
-          where: { active: true, OR: [{ upc: code }, { sku: code }] },
-          include: { model: true },
-          orderBy: { sku: 'asc' },
-        })
-      : null;
+  private skuByCode(code: string) {
+    return this.prisma.productSku.findFirst({
+      where: { active: true, OR: [{ upc: code }, { sku: code }] },
+      include: { model: true },
+      orderBy: { sku: 'asc' },
+    });
+  }
 
-    const promo = await this.promotionOf(sku?.upc ?? code, now);
+  async check(user: Pick<PublicAccount, 'branchId'>, rawCode: string, now: Date = new Date()): Promise<StockCheck> {
+    const ownBranchId = user.branchId ?? null;
+    const code = rawCode.trim();
+    let sku = code ? await this.skuByCode(code) : null;
+
+    // D223: not a barcode of any SKU, but shaped like an IMEI or a Serial No.: ask FileMaker which product it is
+    let serial: SerialFound | null = null;
+    let serialUpc: string | null = null;
+    if (!sku && looksLikeSerial(code)) {
+      const located = await this.locateSerial(user as PublicAccount, code);
+      serial = located.serial;
+      serialUpc = located.upc;
+      if (serialUpc) sku = await this.skuByCode(serialUpc);
+    }
+
+    const promo = await this.promotionOf(sku?.upc ?? serialUpc ?? code, now);
     if (!sku) {
       return {
         code,
@@ -103,6 +139,7 @@ export class StockCheckService {
         promotionStatus: promo.status,
         hasOwnBranch: false,
         branches: [],
+        serial,
       };
     }
 
@@ -132,6 +169,7 @@ export class StockCheckService {
         stock: s ? s.stock : null,
         stockSource: s ? s.source : null,
         asOf: s?.asOf ?? null,
+        holdsSerial: serial?.state === 'found' && serial.branchCode === b.code,
       };
     });
     // own branch, then by distance, then the ones without a position by code
@@ -157,7 +195,33 @@ export class StockCheckService {
       promotionStatus: promo.status,
       hasOwnBranch: own !== null,
       branches: rows,
+      serial,
     };
+  }
+
+  private async locateSerial(user: PublicAccount, code: string): Promise<{ serial: SerialFound; upc: string | null }> {
+    const sn = code.toUpperCase();
+    try {
+      const answer = await this.serials.locate(user, sn);
+      if (answer.status !== 'ok') return { serial: { sn, state: 'unavailable', reason: answer.reason }, upc: null };
+      if (!answer.unit) return { serial: { sn, state: 'not-found' }, upc: null };
+      return {
+        serial: {
+          sn,
+          state: 'found',
+          branchCode: answer.unit.branchCode,
+          branchName: answer.unit.branchName,
+          stockStatus: answer.unit.status,
+        },
+        upc: answer.unit.upc,
+      };
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      return {
+        serial: { sn, state: 'unavailable', reason: 'สิทธิ์ค้นด้วย Serial: ฝ่ายคลัง, หน้าร้าน หรือ ADMIN เท่านั้น' },
+        upc: null,
+      };
+    }
   }
 
   private async promotionOf(

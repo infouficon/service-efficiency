@@ -96,7 +96,7 @@ export function ProductScan({ onScan, onClose }: { onScan: (code: string) => voi
         {error ? (
           <p className="camera-scan-error">{error}</p>
         ) : (
-          <p>{starting ? 'กำลังเปิดกล้อง…' : 'เล็งบาร์โค้ดบนกล่องหรือป้ายราคาให้อยู่ในกรอบ'}</p>
+          <p>{starting ? 'กำลังเปิดกล้อง…' : 'เล็งบาร์โค้ด UPC หรือ Serial/IMEI บนกล่อง ให้อยู่ในกรอบ'}</p>
         )}
       </div>
     </div>

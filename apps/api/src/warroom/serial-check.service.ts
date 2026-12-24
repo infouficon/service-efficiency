@@ -218,6 +218,30 @@ export class SerialCheckService {
   }
 
   /**
+   * D223: which product (UPC) and where one serial is, for the stock check page. Same source, guards and cache as `check`;
+   * nothing is compared against a branch or a part.
+   */
+  async locate(
+    user: PublicAccount,
+    snRaw: string,
+  ): Promise<
+    | { status: 'off' | 'unavailable'; reason: string }
+    | { status: 'ok'; sn: string; unit: Found | null }
+  > {
+    this.allowed(user);
+    const sn = (snRaw ?? '').trim().toUpperCase();
+    if (!/^[\x21-\x7E]{1,64}$/.test(sn)) throw new BadRequestException('sn ไม่ถูกต้อง');
+    const src = await this.source();
+    if ('off' in src) return { status: 'off', reason: src.off };
+    try {
+      const looked = await this.fromFmp(src, sn);
+      return { status: 'ok', sn, unit: looked.found.find((f) => f.upc) ?? looked.found[0] ?? null };
+    } catch (error) {
+      return { status: 'unavailable', reason: error instanceof Error ? error.message : 'ตรวจกับสต็อกไม่ได้ตอนนี้' };
+    }
+  }
+
+  /**
    * D183: the units of one model FileMaker has ready in one branch, for a serial it left off a held bill (`snCheck`): "MJXQ4ZP/A:
    * 13 units here", and which. `GET /api/stock/branch-units?part=…[&target=UAT|PRODUCTION][&session=<id>][&branch=<code>, ADMIN]`:
    * `target` = the FileMaker the bill went to (not ADMIN's switch now), `session` = the order looking (its own units are labelled so).

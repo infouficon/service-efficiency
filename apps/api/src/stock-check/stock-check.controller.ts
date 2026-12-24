@@ -14,6 +14,6 @@ export class StockCheckController {
   @Get()
   async check(@Req() req: Request, @Query('code') code?: string) {
     const user = await this.accounts.authenticate(req);
-    return this.stockCheck.check(user.branchId ?? null, code ?? '');
+    return this.stockCheck.check(user, code ?? '');
   }
 }

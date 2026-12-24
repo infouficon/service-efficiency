@@ -14,6 +14,16 @@ interface BranchStock {
   stock: number | null;
   stockSource: 'unlimited' | 'erp' | 'manual' | null;
   asOf: string | null;
+  holdsSerial: boolean;
+}
+
+interface SerialFound {
+  sn: string;
+  state: 'found' | 'not-found' | 'unavailable';
+  reason?: string;
+  branchCode?: string | null;
+  branchName?: string | null;
+  stockStatus?: string;
 }
 
 interface StockCheck {
@@ -24,6 +34,7 @@ interface StockCheck {
   promotionStatus: 'ok' | 'unavailable';
   hasOwnBranch: boolean;
   branches: BranchStock[];
+  serial: SerialFound | null;
 }
 
 const day = (iso: string) => {
@@ -65,9 +76,8 @@ export function StockCheckPage() {
         }}
       >
         <input
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="สแกนหรือพิมพ์บาร์โค้ด (UPC) หรือรหัสสินค้า"
+                    autoComplete="off"
+          placeholder="สแกนหรือพิมพ์บาร์โค้ด (UPC), รหัสสินค้า หรือ Serial/IMEI"
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-label="บาร์โค้ดสินค้า"
@@ -84,8 +94,29 @@ export function StockCheckPage() {
       {error && <Notice>{error}</Notice>}
       {result && !busy && (
         <div className="stock-check-result">
+          {result.serial && (
+            <Notice>
+              {result.serial.state === 'found' ? (
+                <>
+                  เครื่อง SN <strong>{result.serial.sn}</strong> อยู่ที่สาขา{' '}
+                  <strong>
+                    {result.serial.branchCode ?? '?'} {result.serial.branchName ?? ''}
+                  </strong>{' '}
+                  สถานะ {result.serial.stockStatus ?? '—'}
+                </>
+              ) : result.serial.state === 'not-found' ? (
+                <>ไม่พบ Serial {result.serial.sn} ใน FileMaker ลองสแกนบาร์โค้ด UPC ที่กล่องแทน</>
+              ) : (
+                <>
+                  ค้นด้วย Serial ไม่ได้ตอนนี้ ({result.serial.reason ?? 'FileMaker ไม่ตอบ'}) สแกนบาร์โค้ด UPC ที่กล่องแทน
+                </>
+              )}
+            </Notice>
+          )}
           {!result.found ? (
-            <Notice>ไม่พบสินค้ารหัส {result.code} ในระบบ SES (ไม่มีข้อมูลราคาและสต็อก)</Notice>
+            <Notice>
+              ไม่พบสินค้ารหัส {result.code} ในระบบ SES (ไม่มีข้อมูลราคาและสต็อก)
+            </Notice>
           ) : (
             result.product && (
               <div>
@@ -129,10 +160,11 @@ export function StockCheckPage() {
                 </thead>
                 <tbody>
                   {result.branches.map((b) => (
-                    <tr key={b.id} className={b.stock && b.stock > 0 ? 'stock-check-has' : undefined}>
+                    <tr key={b.id} className={b.holdsSerial ? 'stock-check-serial' : b.stock && b.stock > 0 ? 'stock-check-has' : undefined}>
                       <td>
                         <strong>{b.code}</strong> {b.name}
                         {b.isOwn ? ' (สาขาตนเอง)' : ''}
+                        {b.holdsSerial ? ' · เครื่องนี้อยู่ที่นี่' : ''}
                       </td>
                       <td>
                         {b.isOwn

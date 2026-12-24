@@ -12,6 +12,6 @@ import { WarroomSyncService } from './warroom-sync.service';
   imports: [PrismaModule, AccountsModule, ErpModule, SettingsModule],
   controllers: [WarroomController, StockSerialController],
   providers: [WarroomSyncService, SerialCheckService, StockDeltaService],
-  exports: [WarroomSyncService],
+  exports: [WarroomSyncService, SerialCheckService],
 })
 export class WarroomModule {}

@@ -3761,3 +3761,13 @@ Owner question via `/grill-me`: "พิกัดสาขาให้ใส่�
 3. **Short links** (`maps.app.goo.gl`, `goo.gl/maps`): the server follows the redirect itself, only to Google Maps hosts over https, at most 3 hops, 5 s, no cookies or tokens, never reading the page body. Any other host, a loop or a failure is refused with "open it in the browser and paste the full link, or type the numbers".
 4. **No position in the link** (e.g. only a place name): refused with that message. No geocoding service (it needs a key and costs money) and no guessing.
 5. **Screen:** Admin → branches → "พิกัด": a Google Maps link field and "อ่านพิกัด" fill the latitude and longitude fields, with a "ดูตำแหน่งบนแผนที่" link to check them; ADMIN still presses save. The number fields remain as the fallback.
+
+## D223 — Stock check also finds a product from its Serial No. / IMEI (2026-12-24)
+
+Owner question via `/grill-me`: "ทำไมสแกนได้แต่เลข UPC แต่ serial no สแกนไม่ได้"; all six proposed answers accepted. Cause: D221 matched only `ProductSku.upc` / part number, and SES has no table from a serial to a product (it keeps serials only for units it sold, `SessionItemSerial`, D92).
+
+1. **Order:** the code is looked up in SES (UPC, part number) first and FileMaker is not asked. Only a code that matches no SKU and is shaped like an IMEI (15 digits) or a serial (a letter, then 8–20 letters/digits; D124/D125) is treated as a serial.
+2. **Source:** the existing serial check (`SerialCheckService.locate`, D104/D183/D189): same FileMaker, one request at a time, 5 s, pause after a failure, no asking around warroom's pulls, and its roles (STOCK, STAFF, ADMIN). Read only; no new connection to FileMaker.
+3. **Result:** FileMaker's UPC finds the SES SKU, so the page shows the same price, promotion and per-branch stock as a UPC scan, plus "เครื่อง SN … อยู่ที่สาขา X สถานะ Y", and that branch's row is highlighted ("เครื่องนี้อยู่ที่นี่"). A unit that is in another branch or not ready is said as it is.
+4. **When it cannot be asked** (check off, quiet window, timeout, a role that may not, or FileMaker does not know the serial): "ค้นด้วย Serial ไม่ได้ตอนนี้ (reason) / ไม่พบ Serial ใน FileMaker, scan the UPC on the box instead". The product is never guessed. A UPC FileMaker gives that SES has no SKU for says "not found" and still shows where the unit is.
+5. The camera hint now reads "UPC หรือ Serial/IMEI"; the box's serial barcode is Code 128, already among the formats (not yet tried on a real phone).

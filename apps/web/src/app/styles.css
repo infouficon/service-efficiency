@@ -6815,3 +6815,4 @@ input[aria-invalid='true'] {
 /* D221: stock check page */
 .stock-check-result table { width: 100%; margin-top: 12px; }
 .stock-check-has td { background: rgba(46, 160, 67, 0.1); }
+.stock-check-serial td { background: rgba(10, 132, 255, 0.14); font-weight: 600; }

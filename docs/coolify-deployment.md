@@ -82,7 +82,7 @@
 | ตัวแปร | ความหมาย |
 | --- | --- |
 | `WARROOM_DATABASE_URL` | `postgres://<user>:<password>@<host ภายในของ DB warroom>:5432/Dashboard_NPI_Warroom` ใช้ role **อ่านอย่างเดียว** (ใส่ใน Coolify ไม่ใส่ใน git) container ของ SES ต้องต่อ host นี้ได้ |
-| `FLOOR_ASSIST_TOKEN` | token `X-Sync-Token` ของ Floor Assist v2 (D216) ใส่ใน Coolify **ห้ามใส่ใน git** ถ้าไม่ตั้ง Step 3 จะไม่มีรายการแนะนำ แต่พนักงานไปต่อได้ |
+| `FLOOR_ASSIST_TOKEN` | token `X-Sync-Token` ของ Floor Assist v2 (D218) ใส่ใน Coolify **ห้ามใส่ใน git** ถ้าไม่ตั้ง Step 3 จะไม่มีรายการแนะนำ แต่พนักงานไปต่อได้ |
 | `FLOOR_ASSIST_BASE_URL` | ไม่บังคับ ค่าเริ่มต้น `https://uficon-nbp-v2-xuvbdxggia-as.a.run.app` |
 | `WARROOM_STOCK_MODE` | `off` / `shadow` (ค่าเริ่มต้น: เก็บเลข ERP ไว้ แต่หน้าจอพนักงานยังใช้สต็อกเดิม ไม่สร้างสินค้า) / `on` (สร้างสินค้า + ใช้เลข ERP) |
 | `WARROOM_SYNC_MINUTES` | เช็กทุกกี่นาทีว่ามี snapshot ใหม่ (ค่าเริ่มต้น 10; 0 = กดเองอย่างเดียว) warroom เองอัปเดตวันละ 5 รอบ |

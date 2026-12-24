@@ -118,6 +118,8 @@ test('D215 timing: median, p90, steps, buckets; per person counts; days before t
   assert.deepEqual([p['4'].sessions, p['4'].bills, p['4'].name], [0, 1, 'four']);
   assert.equal(p['3'], undefined);
   assert.equal(usage.quantile([], 0.5), null);
+  // exactly 30 minutes is in 10-30, not "> 30"
+  assert.deepEqual(usage.timingOf([s('9', 30)]).buckets, { under2: 0, to10: 0, to30: 1, over30: 0 });
 });
 
 test('range: days, order and the 92-day limit', () => {

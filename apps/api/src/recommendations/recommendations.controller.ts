@@ -11,7 +11,7 @@ export class RecommendationsController {
     private readonly accounts: AccountsService,
   ) {}
 
-  /** D216: Step 3 cards from Floor Assist, for the products and the customer's devices this session already holds. */
+  /** D218: Step 3 cards from Floor Assist, for the products and the customer's devices this session already holds. */
   @Get(':id/recommendations')
   async get(@Req() req: Request, @Param('id') id: string) {
     const user = await this.accounts.authenticate(req);
@@ -27,7 +27,7 @@ export class CustomerLookupController {
     private readonly accounts: AccountsService,
   ) {}
 
-  /** D218: Step 2 history lookup by phone: Floor Assist first, merged with what SES already knows. */
+  /** D220: Step 2 history lookup by phone: Floor Assist first, merged with what SES already knows. */
   @Get()
   async lookup(@Req() req: Request, @Query('phone') phone?: string) {
     await this.accounts.authenticate(req);

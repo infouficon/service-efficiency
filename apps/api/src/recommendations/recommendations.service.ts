@@ -96,7 +96,7 @@ function currentDevicesOf(
 }
 
 /**
- * D216: Step 3 (product recommendations) comes from Floor Assist v2. What goes out is read from the session on the
+ * D218: Step 3 (product recommendations) comes from Floor Assist v2. What goes out is read from the session on the
  * server (model names, the devices the customer owns); nothing is taken from the client, and nothing is written there.
  */
 @Injectable()
@@ -164,7 +164,7 @@ export class RecommendationsService {
       });
       const cards: RecommendationCard[] = [];
       let slotCards = 0;
-      // D217: AppleCare+ of this very model is always the first card, when Floor Assist has one
+      // D219: AppleCare+ of this very model is always the first card, when Floor Assist has one
       const appleCare = await this.appleCareOf(name);
       if (appleCare) cards.push(appleCare);
       for (const slot of data.slots ?? []) {
@@ -256,7 +256,7 @@ export class RecommendationsService {
     return cards;
   }
 
-  /** D217: only the AppleCare whose model is exactly this one; a near model (17 Pro vs 17 Pro Max) is never offered. */
+  /** D219: only the AppleCare whose model is exactly this one; a near model (17 Pro vs 17 Pro Max) is never offered. */
   private async appleCareOf(
     productName: string,
   ): Promise<RecommendationCard | null> {

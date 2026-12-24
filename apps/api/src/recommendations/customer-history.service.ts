@@ -54,7 +54,7 @@ const NAME_CATEGORY: [RegExp, string][] = [
 
 const ORDER = ['iPhone', 'iPad', 'Mac', 'Watch', 'AirPods', 'Apple TV', 'HomePod', 'AirTag'];
 
-/** D218: guess the category from a device taxonomy ("iPhone|pro max") or, failing that, from the product name. */
+/** D220: guess the category from a device taxonomy ("iPhone|pro max") or, failing that, from the product name. */
 export function appleCategoryOf(taxonomy?: string | null, name?: string | null): string | null {
   const family = (taxonomy ?? '').split('|')[0].trim();
   if (FAMILY_CATEGORY[family]) return FAMILY_CATEGORY[family];
@@ -73,7 +73,7 @@ function thaiDate(iso: string): string {
 }
 
 /**
- * D218: Step 2 looks the customer up in Floor Assist first and merges what SES already knows (D135/D202). The phone is
+ * D220: Step 2 looks the customer up in Floor Assist first and merges what SES already knows (D135/D202). The phone is
  * sent only from here (server side), never logged and never cached. Floor Assist failing never blocks the sale.
  */
 @Injectable()

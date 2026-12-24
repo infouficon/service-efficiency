@@ -83,6 +83,7 @@ export class ReportsService {
         stockFoundAt: true,
         posBillOpenedAt: true,
         billOpenedAt: true,
+        checkOrderSignedAt: true,
         staff: { select: { firstName: true, lastName: true, erpStaffId: true } },
       },
     });
@@ -99,6 +100,7 @@ export class ReportsService {
       selectedAt: s.productSelectionConfirmedAt,
       foundAt: s.stockFoundAt,
       billAt: s.posBillOpenedAt ?? s.billOpenedAt,
+      signedAt: s.checkOrderSignedAt,
     }));
 
     let lines: UsageLine[] = [];

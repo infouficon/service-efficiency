@@ -41,7 +41,7 @@ function client({ fail = false, configured = true } = {}) {
   };
 }
 
-test('D218: Floor Assist devices are guessed and merged with SES, phone never cached', async () => {
+test('D220: Floor Assist devices are guessed and merged with SES, phone never cached', async () => {
   const c = client();
   const out = await new CustomerHistoryService(ses, c).lookup('0800000000');
   assert.deepEqual(out.currentAppleDevices, ['iPhone', 'iPad', 'AirPods', 'Apple TV']);
@@ -51,7 +51,7 @@ test('D218: Floor Assist devices are guessed and merged with SES, phone never ca
   assert.equal(c.calls[0][2], 0);
 });
 
-test('D218: Floor Assist down or not configured falls back to SES', async () => {
+test('D220: Floor Assist down or not configured falls back to SES', async () => {
   for (const opts of [{ fail: true }, { configured: false }]) {
     const out = await new CustomerHistoryService(ses, client(opts)).lookup('0800000000');
     assert.deepEqual(out.currentAppleDevices, ['iPad']);
@@ -59,7 +59,7 @@ test('D218: Floor Assist down or not configured falls back to SES', async () => 
   }
 });
 
-test('D218: category guessed from taxonomy, then from name', () => {
+test('D220: category guessed from taxonomy, then from name', () => {
   assert.equal(appleCategoryOf('Watch|ultra'), 'Watch');
   assert.equal(appleCategoryOf(null, 'HomePod mini'), 'HomePod');
   assert.equal(appleCategoryOf(null, 'Case for iPhone'), 'iPhone');

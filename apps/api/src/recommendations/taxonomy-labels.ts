@@ -1,4 +1,4 @@
-/** D216: how a Floor Assist taxonomy reads in the Step 3 cards, and which Step 5 accessory category it feeds. */
+/** D218: how a Floor Assist taxonomy reads in the Step 3 cards, and which Step 5 accessory category it feeds. */
 const LABELS: Record<string, string> = {
   'iPhone|Case': 'เคส',
   'Access|Case': 'เคส',

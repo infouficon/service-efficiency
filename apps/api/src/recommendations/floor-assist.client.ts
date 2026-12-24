@@ -13,7 +13,7 @@ interface CacheEntry {
 }
 
 /**
- * D216: read-only client for the Floor Assist v2 API. The X-Sync-Token lives in this process only (never sent to the
+ * D218: read-only client for the Floor Assist v2 API. The X-Sync-Token lives in this process only (never sent to the
  * browser, never logged). Answers are cached for a few minutes so a Step 3 that is opened and reopened costs one call.
  */
 @Injectable()
@@ -92,7 +92,7 @@ export class FloorAssistClient {
     } catch {
       throw new FloorAssistError('Floor Assist sent a body that is not JSON');
     }
-    if (ttlMs <= 0) return value as T; // D218: answers tied to a customer's phone are never kept
+    if (ttlMs <= 0) return value as T; // D220: answers tied to a customer's phone are never kept
     if (this.cache.size >= CACHE_MAX) {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);

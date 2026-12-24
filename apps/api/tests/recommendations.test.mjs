@@ -79,7 +79,7 @@ function fakeClient(overrides = {}) {
   return client;
 }
 
-test('D216: cards come from Floor Assist; owned, shown and non-ecosystem taxonomies are left out', async () => {
+test('D218: cards come from Floor Assist; owned, shown and non-ecosystem taxonomies are left out', async () => {
   const client = fakeClient();
   const result = await new RecommendationsService(sessions, client).forSession({}, 's1');
   assert.equal(result.available, true);
@@ -102,14 +102,14 @@ test('D216: cards come from Floor Assist; owned, shown and non-ecosystem taxonom
   assert.equal(acc[2].taxonomy, 'iPhone|pro');
 });
 
-test('D216: not configured or Floor Assist down gives available:false and never throws', async () => {
+test('D218: not configured or Floor Assist down gives available:false and never throws', async () => {
   const off = await new RecommendationsService(sessions, fakeClient({ configured: false })).forSession({}, 's1');
   assert.deepEqual(off, { available: false, groups: [], additional: [] });
   const down = await new RecommendationsService(sessions, fakeClient({ fail: true })).forSession({}, 's1');
   assert.equal(down.available, false);
 });
 
-test('D217: no AppleCare card when Floor Assist has none for exactly this model', async () => {
+test('D219: no AppleCare card when Floor Assist has none for exactly this model', async () => {
   const client = fakeClient();
   const get = client.get.bind(client);
   client.get = async (path, query) =>

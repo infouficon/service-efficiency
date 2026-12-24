@@ -538,6 +538,9 @@ model CustomerSession {
   cashierScanAt               DateTime? @db.DateTime(3)
   billOpenedAt                DateTime? @db.DateTime(3)
   cancelledAt                 DateTime? @db.DateTime(3)
+  // D217: the end of the sale: the customer signed FileMaker's goods-receipt form (แบบฟอร์มตรวจรับสินค้า, on FileMaker Go)
+  // for this session's bill and confirmed. `POS_front_sale.checkorderTS`, read by reports/check-order.service.ts.
+  checkOrderSignedAt          DateTime? @db.DateTime(3)
 
   items       SessionItem[]
   accessories SessionAccessory[]

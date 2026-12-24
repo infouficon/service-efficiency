@@ -14,6 +14,8 @@ export interface UsageSession extends CoverageSession {
   foundAt: Date | null;
   /** when U•POS opened the bill (F17), else when SES recorded it */
   billAt: Date | null;
+  /** D217: when the customer signed FileMaker's goods-receipt form for the bill (null: not signed, or the bill has no form) */
+  signedAt?: Date | null;
 }
 
 export interface UsageLine extends BillLine {
@@ -28,11 +30,23 @@ export interface Timing {
   avgMin: number | null;
   medianMin: number | null;
   p90Min: number | null;
-  /** average minutes per step: open -> products confirmed, -> stock found, -> bill opened */
-  steps: { select: number | null; stock: number | null; cashier: number | null };
+  /**
+   * average minutes per step: open -> products confirmed, -> stock found, -> bill opened, and (D217, over `signed` only) bill
+   * opened -> the customer signed the goods-receipt form
+   */
+  steps: { select: number | null; stock: number | null; cashier: number | null; handover: number | null };
   /** how many took < 2, 2-10, 10-30 and > 30 minutes from opening the session to the bill */
   buckets: { under2: number; to10: number; to30: number; over30: number };
+  /** D217: timed sessions whose customer signed the goods-receipt form within `LATE_SIGN_MIN` of the bill */
+  signed: number;
+  /** signed later than that (the device picked up another time): counted here, left out of the times */
+  signedLate: number;
+  /** minutes from opening the session to the signature: the whole sale, over `signed` */
+  endToEnd: { avgMin: number | null; medianMin: number | null; p90Min: number | null };
 }
+
+/** D217: a signature this long after the bill is a later pick-up, not the service at the counter. */
+export const LATE_SIGN_MIN = 180;
 
 export interface StaffUsage {
   staff: string;
@@ -74,6 +88,9 @@ export function timingOf(sessions: UsageSession[]): Timing {
   const select: number[] = [];
   const stock: number[] = [];
   const cashier: number[] = [];
+  const handover: number[] = [];
+  const whole: number[] = [];
+  let late = 0;
   const buckets = { under2: 0, to10: 0, to30: 0, over30: 0 };
   for (const s of sessions) {
     if (s.state !== 'COMPLETED') continue;
@@ -82,7 +99,7 @@ export function timingOf(sessions: UsageSession[]): Timing {
     totals.push(total);
     if (total < 2) buckets.under2 += 1;
     else if (total < 10) buckets.to10 += 1;
-    else if (total < 30) buckets.to30 += 1;
+    else if (total <= 30) buckets.to30 += 1;
     else buckets.over30 += 1;
     const a = minutes(s.walkInAt, s.selectedAt);
     const b = minutes(s.selectedAt, s.foundAt);
@@ -90,14 +107,25 @@ export function timingOf(sessions: UsageSession[]): Timing {
     if (a !== null && a >= 0) select.push(a);
     if (b !== null && b >= 0) stock.push(b);
     if (c !== null && c >= 0) cashier.push(c);
+    // the service allows a signature up to 5 minutes before the bill (clocks apart): that counts as 0
+    const d = minutes(s.billAt, s.signedAt ?? null);
+    if (d === null) continue;
+    if (d > LATE_SIGN_MIN) late += 1;
+    else {
+      handover.push(Math.max(0, d));
+      whole.push(total + Math.max(0, d));
+    }
   }
   return {
     timed: totals.length,
     avgMin: avg(totals),
     medianMin: quantile(totals, 0.5),
     p90Min: quantile(totals, 0.9),
-    steps: { select: avg(select), stock: avg(stock), cashier: avg(cashier) },
+    steps: { select: avg(select), stock: avg(stock), cashier: avg(cashier), handover: avg(handover) },
     buckets,
+    signed: whole.length,
+    signedLate: late,
+    endToEnd: { avgMin: avg(whole), medianMin: quantile(whole, 0.5), p90Min: quantile(whole, 0.9) },
   };
 }
 

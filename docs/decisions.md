@@ -3641,7 +3641,54 @@ The owner asked for the average time per bill and who uses SES, on the D214 page
    the session and the one on the bill may differ, which the page notes.
 3. Same API (`usage` in `GET /api/reports/ses-coverage`), same counted days as D214.
 
-## D216 — Step 3 product recommendations come from Floor Assist v2, no mock data (2026-12-23)
+## D216 — The API no longer falls over when a transaction runs long (2026-12-21)
+
+On Saturday 19/12 14:36-14:51 and Sunday 20/12 12:11-12:16, 14:22-14:53, 16:51 and 17:15-17:21 (Bangkok) staff got "ทำรายการไม่สำเร็จ"
+(216 errors), and the API restarted twice (20/12 14:37 and 17:16). Read from the logs and the database (read-only):
+
+- A session transaction (step change, order form) passed Prisma's default 5 s limit (`P2028`). Prisma closes the transaction
+  while its query may still be running on the MySQL connection; that connection then handed other queries the wrong rows
+  (`status` read as a date, `lastSeenAt` read as "sent"), the query engine panicked (31 times) and dropped connections.
+- `FmpService.tick()` read a setting outside its `try`; the timer ignored the rejected promise, Node stopped on the unhandled
+  rejection, and the container restarted, cutting every request in flight.
+- The likely reason a transaction waited 5 s with only 1-5 sessions open: every two minutes the stock delta (D209) reset
+  `erpDelta` on every BranchInventory row of the snapshot and cleared stale ones in one transaction. The table has no index
+  on `erpAsOf`, so both statements scanned and locked the whole table, and a step that takes goods off the shelf or puts them
+  back waited behind it (D213 had just let that transaction run up to 30 s). Not proven: the SES database user cannot see
+  lock waits (`PROCESS`, `performance_schema`).
+
+1. The delta reads the rows first (a plain read, no locks) and writes only the rows whose numbers change, each by primary key.
+   A quiet run writes nothing (`rowsWritten` in the summary).
+2. Interactive transactions default to `maxWait` 10 s and `timeout` 15 s (`PrismaService`); those that name their own keep them.
+3. Every timer (FileMaker push, warroom sync, stock delta, ERP sync) catches and logs a failed run; the process logs an unhandled
+   rejection instead of stopping.
+
+## D217 — The sale ends when the customer signs the goods-receipt form (2026-12-23)
+
+The dashboard (D215) timed a sale from opening the session to the bill. The real process goes on: staff set the device up for
+the customer, who then signs FileMaker's goods-receipt form (แบบฟอร์มตรวจรับสินค้า, layout `check order`, on FileMaker Go) and
+confirms; only then is the sale over. FileMaker already keeps that moment: the script `psos : print check order from staff`
+stores the signed PDF and sets `POS_front_sale.checkorderStatus = "complete"` and `checkorderTS` (server time). On 22/12, 67 of
+284 complete bills were signed (none online); of 12 SES bills 7 were, 11-41 minutes after the bill, against 2-5 minutes from the
+session to the bill.
+
+1. `CustomerSession.checkOrderSignedAt` keeps the signature time. `CheckOrderService` (reports) reads it from the ERP's OData for
+   SES's own bills; nothing changes in FileMaker.
+2. Reading follows the stock delta's rules (D209): only while a bought session of the last 24 hours has a bill number and no
+   signature, every `CHECK_ORDER_MINUTES` (10), one request at a time on the shared FileMaker turn, never around warroom's
+   pulls, no retry, 10 minutes' pause after a failure. Filters only on indexed fields: `_CreationTimestamp` from the oldest
+   waiting bill minus 30 minutes, and `_ModificationTimestamp` since the last read minus 5 minutes (a full read without it once
+   an hour, so a bill number that arrives after the signature is still found). `$select` is the bill number and the two form
+   fields only. A signature more than 5 minutes before the bill is not this bill's.
+3. The first run after closing (it starts between 22:00 and 08:30) reads back 40 days once. The `checkOrderBackfill` setting
+   claims it (`running:`, so two containers never both run it) and marks it `done:`; a claim still `running` after 30 minutes
+   belongs to a process that died and is taken again. A session whose bill number is empty is never waiting.
+4. `CHECK_ORDER_SYNC=off` turns it off; it also stays off without `ERP_ODATA_*`.
+5. Timing adds the step "bill opened -> signed" and the whole sale (session -> signed: median, average, p90) over the signed
+   sessions, with how many signed. A signature more than 3 hours after the bill (`LATE_SIGN_MIN`, a later pick-up) is counted
+   apart and left out of the times. A bill without the form has no signature: normal, not an error.
+
+## D218 — Step 3 product recommendations come from Floor Assist v2, no mock data (2026-12-23)
 
 Staff and Owner asked via `/grill-me`: "แก้ไขการ mock data step แนะนำสินค้า ให้ลบออกทั้งหมด เป็นการส่งและดึง data ข้อมูลสินค้า แบบใน docs"
 (Floor Assist v2 API, `https://uficon-nbp-v2-xuvbdxggia-as.a.run.app/docs`). Replaces the hard-coded cards of D153.
@@ -3669,9 +3716,9 @@ Decisions:
    "ลองใหม่" and "ไปขั้นตอนถัดไป" (which keeps the records already saved). The records the staff choose are still saved in SES only (D198, D203);
    nothing is written back to Floor Assist (no `POST /api/sessions`, no `items/shown`).
 
-## D217 — Step 3: the first card of each main product is its own AppleCare+ (2026-12-23)
+## D219 — Step 3: the first card of each main product is its own AppleCare+ (2026-12-23)
 
-Staff and Owner asked via `/grill-me`: "ให้สินค้าแรกที่แนะนำเป็น Apple care ของสินค้ารุ่นนั้นๆ". Extends D216.
+Staff and Owner asked via `/grill-me`: "ให้สินค้าแรกที่แนะนำเป็น Apple care ของสินค้ารุ่นนั้นๆ". Extends D218.
 
 Decisions:
 1. **Source:** `GET /api/products/search?q=AppleCare+ for <model>` of Floor Assist (the accessories endpoint has no AppleCare slot). Only a result of taxonomy
@@ -3682,12 +3729,12 @@ Decisions:
 3. **Section 2 unchanged:** the `Software & AppleCare` taxonomy may still appear there (the Owner chose not to remove it). That card can still be an AppleCare of another
    model, which stays open as OQ-18 item 3.
 
-## D218 — Step 2 customer history is looked up in Floor Assist first (2026-12-23)
+## D220 — Step 2 customer history is looked up in Floor Assist first (2026-12-23)
 
 Owner instruction via `/grill-me`: "step 2 สินค้า Apple ที่ใช้ ตอนค้นหาเบอร์เพื่อดูประวัติการค้นหา ให้ค้นหาจาก" Floor Assist v2; all six proposed answers accepted. Owner said to guess the device category from product names.
 
 1. **Source:** `GET /customer-lookup?phone=` (new, server side) calls Floor Assist `POST /api/customer-history` and merges it with the SES history of D135/D202 (union). The web Step 2 now calls this endpoint instead of `/sessions/customer-history` (that route stays).
-2. **Phone privacy (changes OQ-18 item 1):** sending the customer's phone to Floor Assist is allowed for this lookup only, from the server. The phone is never logged and the answer is never cached (`ttl 0`). The Floor Assist token stays server-side (D216).
+2. **Phone privacy (changes OQ-18 item 1):** sending the customer's phone to Floor Assist is allowed for this lookup only, from the server. The phone is never logged and the answer is never cached (`ttl 0`). The Floor Assist token stays server-side (D218).
 3. **Categories:** the answer's `owned[]` entries in group `devices` map by taxonomy family (iPhone, iPad, Mac, Watch, Air Pod→AirPods). Apple TV, HomePod and AirTag, and any gap, are guessed from product names of `purchases[]` (Apple brand, or a name that starts with "Apple" because the brand column is sometimes wrong). Staff can still add or remove categories.
 4. **Purchase card:** `purchases[]` are added to the history card (`id` `fa-<bill>-<upc>-<n>`), newest first, together with SES purchases. The same bill line twice is kept as two rows.
 5. **Failure:** Floor Assist not configured, slow or down gives the SES answer only, with no error shown. The reply carries `source` (`floor-assist`, `ses`, `both`, `none`).

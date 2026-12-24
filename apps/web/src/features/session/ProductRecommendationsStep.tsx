@@ -35,7 +35,7 @@ interface ProductRecommendationsStepProps {
   ) => void;
 }
 
-/** D216: loads the cards from Floor Assist (through our API); a failure never blocks the sale. */
+/** D218: loads the cards from Floor Assist (through our API); a failure never blocks the sale. */
 export function ProductRecommendationsStep(
   props: ProductRecommendationsStepProps,
 ) {
@@ -131,7 +131,7 @@ function ProductRecommendationsView({
     return [{ index: 0, id: 'item-default', name: 'สินค้าทั่วไป' }];
   }, [session.selection?.items]);
 
-  // D216: the cards Floor Assist gave for EACH main product (matched by model name, then by position)
+  // D218: the cards Floor Assist gave for EACH main product (matched by model name, then by position)
   const mainProductGroups = useMemo(() => {
     return mainProducts.map((p) => {
       const group =
@@ -144,7 +144,7 @@ function ProductRecommendationsView({
     });
   }, [mainProducts, data.groups]);
 
-  // D216: other products of the ecosystem, ranked by Floor Assist
+  // D218: other products of the ecosystem, ranked by Floor Assist
   const additionalItems: AdditionalEcosystemItem[] = data.additional;
 
   // State: tracking collapsed main product groups

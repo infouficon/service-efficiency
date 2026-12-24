@@ -3783,3 +3783,12 @@ Owner instruction via `/grill-me`: when the customer does not buy because the pr
 5. **After saving:** no message is sent and nothing watches the stock (separate job if wanted). New navbar view "ลูกค้ารอสินค้า" lists the records with a filter (รอติดต่อ / ติดต่อแล้ว / ปิดเรื่อง / ทั้งหมด); staff change the status by hand, stamped with who and when by the server.
 6. **Who sees it:** STAFF only their branch; ADMIN and MANAGER all branches; STOCK and other roles none. The data is not written to logs and is not in the Session Logs CSV.
 7. **Storage:** table `PreInterest` (migration `202612240002_pre_interest`), one row per session, `onDelete` cascade with the session.
+
+## D225 — Pre-interested form comes before the survey when staff cancel for lack of stock (2026-12-24)
+
+Owner instruction via `/grill-me`: "ส่วน ลูกค้ารอสินค้า (Pre-interested) ให้ทำก่อนที่จะขึ้นแบบสำรวจ"; all five proposed answers accepted. Changes the order of D224 on one path.
+
+1. **Scope:** only when STAFF confirm a cancel with the reason "ไม่มีสินค้า/สินค้าหมด". Every other reason opens the survey at once (D140). The path where STOCK presses "out of stock" is not touched: it never opened a survey for STAFF.
+2. **Order:** after the cancel is confirmed the pre-interested form opens by itself; when it is saved, or skipped, the NOT_BUY survey opens. The card on the finished screen stays, so a customer skipped now can still be noted later.
+3. **Never blocks:** closing the form (skip button, X, Esc, backdrop) counts as skipping: nothing is saved and the survey opens. A failed save keeps the form open with the error, and "ข้าม" works every time.
+4. **Not changed:** a survey opened later from the "แบบสำรวจ" list has no pre-interested form in front of it; the form is part of the cancel moment only.

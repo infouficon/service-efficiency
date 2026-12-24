@@ -42,7 +42,8 @@ import {
 } from './SelectionEditor';
 import { Summary } from './Summary';
 import { fmpAlert, fmpStatusText } from './fmpStatusText';
-import { PreInterestCard } from '../preinterest/PreInterestCard';
+import { PreInterestCard, PreInterestFormModal } from '../preinterest/PreInterestCard';
+import { asksPreInterestFirst } from '../preinterest/flow';
 import { ReasonForm } from './ReasonForm';
 import { ReturnToStockForm } from './ReturnToStockForm';
 import { WalkInForm } from './WalkInForm';
@@ -166,6 +167,7 @@ export function StaffWorkspace({
   const [changingItemSession, setChangingItemSession] =
     useState<MockSession | null>(null);
   const [walkInStep, setWalkInStep] = useState<'product' | 'phone'>('product');
+  const [preInterestFirst, setPreInterestFirst] = useState<MockSession | null>(null);
   const [surveyModal, setSurveyModal] = useState<{
     session: MockSession;
     target: SurveyTarget;
@@ -839,8 +841,9 @@ export function StaffWorkspace({
       }
       onUpdateSession(updated);
       setForm('normal');
-      // D140: Open survey for NOT_BUY after cancel
-      setSurveyModal({ session: updated, target: 'NOT_BUY' });
+      // D225: "no stock": the pre-interested form comes first, the survey after it; any other reason opens the survey at once (D140)
+      if (updated.id && asksPreInterestFirst(reason)) setPreInterestFirst(updated);
+      else setSurveyModal({ session: updated, target: 'NOT_BUY' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ยกเลิกไม่สำเร็จ');
     } finally {
@@ -2814,6 +2817,22 @@ export function StaffWorkspace({
           )}
         </div>
       </div>
+      {preInterestFirst?.id && (
+        <PreInterestFormModal
+          sessionId={preInterestFirst.id}
+          phone={preInterestFirst.phone}
+          onSaved={() => {
+            const session = preInterestFirst;
+            setPreInterestFirst(null);
+            setSurveyModal({ session, target: 'NOT_BUY' });
+          }}
+          onClose={() => {
+            const session = preInterestFirst;
+            setPreInterestFirst(null);
+            setSurveyModal({ session, target: 'NOT_BUY' });
+          }}
+        />
+      )}
       {surveyModal && (
         <SessionSurveyModal
           session={surveyModal.session}

@@ -5144,6 +5144,32 @@ input[aria-invalid='true'] {
     display: none;
   }
 
+  /* D228: the title on the left and "+ รับลูกค้าใหม่" on the right, on one line (the button no longer drops under the title) */
+  .staff-workspace .workspace-header-bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .staff-workspace .workspace-header-bar > div:first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .staff-workspace .workspace-header-bar > div:last-child {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+  .staff-workspace .workspace-header-bar > div:last-child .btn,
+  .staff-workspace .workspace-header-bar > div:last-child button:not(.voice-toggle) {
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  /* the sound switch is only its speaker icon here; its text stays for screen readers (aria-label) */
+  .workspace-header-bar .voice-toggle-text {
+    display: none;
+  }
+
   /* order lists: compact cards one under the other, instead of one card at a time sideways */
   .staff-sessions-sidebar .queue-card-list,
   .stock-queue-column .queue-card-list {

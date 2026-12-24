@@ -3814,3 +3814,12 @@ Decisions:
 1. **Look:** the same `queue-filter-tabs` / `tab-btn` styles STOCK's queue uses; no new CSS. Each tab shows its count in brackets.
 2. **Order:** "ทั้งหมด" first, then รอติดต่อ, ติดต่อแล้ว, ปิด (the status names are unchanged).
 3. **Data:** the page opens on "รอติดต่อ" as before, but loads every row once; the tabs count and filter in the page, so a count always matches its list and moves at once when a status is changed by hand. The API is unchanged (`GET /pre-interests` without a status already returns all).
+
+## D228 — Mobile: "+ รับลูกค้าใหม่" sits at the right of the title, on the same line (2026-12-24)
+
+Owner via `/grill-me`, with a phone screenshot: on a phone the button should be at the right, level with the heading "พื้นที่บริการหน้าร้าน", not under it.
+
+Decisions:
+1. Up to 768 px the header of the staff area (`.staff-workspace .workspace-header-bar`) is one row: title and branch on the left (wrapping by itself when narrow), the actions on the right (never wrapping under the title). Only that page; other headers (`.workspace-header-bar` elsewhere) keep their layout.
+2. The button is a little smaller on a phone (less padding); its text stays whole.
+3. The sound switch next to it shows only its speaker icon in that header on a phone (its text stays as `aria-label`, so a screen reader and a desktop still read "เสียงแจ้งเตือน: เปิด/ปิด"). The same switch in STOCK's queue column is unchanged.

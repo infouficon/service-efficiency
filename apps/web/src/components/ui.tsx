@@ -172,9 +172,15 @@ export function Notice({
 export function VoiceToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const Icon = on ? Volume2 : VolumeX;
   return (
-    <button type="button" className="tab-btn voice-toggle" aria-pressed={on} onClick={onToggle}>
+    <button
+      type="button"
+      className="tab-btn voice-toggle"
+      aria-pressed={on}
+      aria-label={on ? 'เสียงแจ้งเตือน: เปิด' : 'เสียงแจ้งเตือน: ปิด'}
+      onClick={onToggle}
+    >
       <Icon size={16} aria-hidden="true" />
-      {on ? 'เสียงแจ้งเตือน: เปิด' : 'เสียงแจ้งเตือน: ปิด'}
+      <span className="voice-toggle-text">{on ? 'เสียงแจ้งเตือน: เปิด' : 'เสียงแจ้งเตือน: ปิด'}</span>
     </button>
   );
 }

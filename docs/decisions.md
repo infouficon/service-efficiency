@@ -3739,3 +3739,15 @@ Owner instruction via `/grill-me`: "step 2 สินค้า Apple ที่ใ
 4. **Purchase card:** `purchases[]` are added to the history card (`id` `fa-<bill>-<upc>-<n>`), newest first, together with SES purchases. The same bill line twice is kept as two rows.
 5. **Failure:** Floor Assist not configured, slow or down gives the SES answer only, with no error shown. The reply carries `source` (`floor-assist`, `ses`, `both`, `none`).
 6. Known limits: product-name guessing can be wrong (names are free text); a purchase that exists in both SES and Floor Assist can show twice in the card.
+
+## D221 — Stock check page: scan a barcode, see price, promotion and the stock of the nearest branches (2026-12-24)
+
+Owner instruction via `/grill-me`: "เพิ่มเมนูใน navbar เป็นหน้าสแกนบาร์โค้ดสินค้า เพื่อตรวจสอบราคา โปรโมชันสินค้า และสต็อกสินค้า โดยที่ไล่จากสาขาตนเองและไล่ตามสาขาที่ใกล้ที่สุดไปเรื่อยๆ". Answers: price and stock from SES, promotion from Floor Assist (not "price from Floor Assist"); everything else as proposed.
+
+1. **Menu:** "ตรวจราคา/สต็อก" in the navbar, view `stockcheck`, open to every signed-in role. Read only: nothing is written anywhere.
+2. **Lookup:** `GET /stock-check?code=` finds an active SES SKU whose `upc` or part number (`sku`) equals the code. The own branch comes from the signed-in account on the server, never from the client.
+3. **Price:** the SES `ProductSku.price` (no price shown when SES has none). **Stock:** the number the branch's own screen shows (`availableUnits`: ERP ready + delta minus promised units, or the manual stock), for every active branch that has the SKU; a branch without an inventory row says "ไม่มีข้อมูลสต็อก".
+4. **Promotion:** Floor Assist `GET /api/promo-file-prices` (`overlays[upc]`, cached 10 min), shown only while today (Bangkok day, server clock) is within `proStart`..`proEnd` (dd/mm/yyyy), with the promotion price, the normal price and the dates. Floor Assist not set up or not answering: "ดึงโปรโมชันไม่ได้" with a retry button; price and stock still show. A barcode SES does not know says "not found", but the promotion is still looked up.
+5. **Order of branches:** the staff's own branch first, then every other active branch by straight-line distance (haversine) from it, then branches without a position (by code). All branches are listed; branches with stock are highlighted. A staff account without a branch (ADMIN) gets the list by branch code, no distances.
+6. **Position of a branch (migration `202612240001_branch_location`):** `Branch.latitude` / `Branch.longitude` (nullable). ADMIN sets them in Admin → branches ("พิกัด" column) through `PUT /branches/:id/location`; both or neither; also for ERP-managed branches. Nothing is invented: until ADMIN fills them the branch shows "ยังไม่ตั้งพิกัด" and goes last (OQ-19).
+7. **Scanning:** the phone camera (zxing, same lazy-loaded module as D108) reads EAN-13/EAN-8/UPC-A/UPC-E/Code 128/Code 39, one code at a time; a field to type or paste the code is the fallback; "สแกนชิ้นถัดไป" scans again.

@@ -86,3 +86,8 @@ latest FileMaker answer is `CANCELLED (บิลพัก)`, ask for confirmatio
    there. Does Floor Assist want them (and which fields), or is the read-only use enough?
 3. Section 2 for accessory taxonomies lists the results of a text search (`/api/products/search`) filtered by taxonomy, so it can show a product that does not fit
    the customer's device (for example AppleCare for another product). Does Floor Assist have an endpoint that lists products by taxonomy for a device?
+
+## OQ-19 — Branch positions for the stock check (D221)
+
+1. ADMIN has to enter the latitude and longitude of every branch (Admin → branches → "พิกัด"); until then the nearest-branch order only works for branches with a position, and the rest are listed last. Who enters them, and should they come from the ERP instead?
+2. Distance is a straight line, not the drive time. Is that enough for staff to choose which branch to call?

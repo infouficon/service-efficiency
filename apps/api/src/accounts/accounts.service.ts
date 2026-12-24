@@ -725,6 +725,20 @@ export class AccountsService {
     });
   }
 
+  /** D221: the branch's position for the nearest-branch order of the stock check. ADMIN only; also works for ERP-managed branches. */
+  setBranchLocation(token: string | undefined, id: string, latitude: number | null, longitude: number | null) {
+    if ((latitude === null) !== (longitude === null))
+      throw new BadRequestException('ใส่ละติจูดและลองจิจูดให้ครบทั้งคู่ หรือเว้นว่างทั้งคู่');
+    return this.transaction(async (tx) => {
+      const actor = await this.actor(tx, token);
+      if (!actor.roles.some((r) => r.roleCode === 'ADMIN'))
+        throw new ForbiddenException();
+      const branch = await tx.branch.findUnique({ where: { id } });
+      if (!branch) throw new NotFoundException('ไม่พบสาขา');
+      return tx.branch.update({ where: { id }, data: { latitude, longitude } });
+    });
+  }
+
   async getAuditLogs(limit = 200) {
     const [events, loginSessions, staffMembers, sessionsWithAck] = await Promise.all([
       this.prisma.sessionEvent.findMany({

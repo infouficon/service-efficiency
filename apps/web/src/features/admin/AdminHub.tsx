@@ -104,6 +104,9 @@ export function AdminHub({
   // F10: the address the receipt QR of a branch opens (set for ERP-managed branches too)
   const [qrBranch, setQrBranch] = useState<ManagedBranch | null>(null);
   const [qrUrl, setQrUrl] = useState('');
+  const [locBranch, setLocBranch] = useState<ManagedBranch | null>(null);
+  const [locLat, setLocLat] = useState('');
+  const [locLng, setLocLng] = useState('');
   // D85: the last real ERP import, to explain why ERP accounts may still have no LINE (it comes from the ERP at sync time)
   const [erpLast, setErpLast] = useState<{
     startedAt: string;
@@ -478,6 +481,7 @@ export function AdminHub({
                           <th>Name</th>
                           <th>Phone</th>
                           <th>QR ลงทะเบียน</th>
+                          <th>พิกัด</th>
                           <th>Status</th>
                           <th>Actions</th>
                         </tr>
@@ -500,6 +504,19 @@ export function AdminHub({
                                 }}
                               >
                                 {b.registrationUrl ? 'ตั้งค่าแล้ว · แก้ไข' : 'ตั้งค่า QR'}
+                              </Button>
+                            </td>
+                            <td>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setLocBranch(b);
+                                  setLocLat(b.latitude != null ? String(b.latitude) : '');
+                                  setLocLng(b.longitude != null ? String(b.longitude) : '');
+                                }}
+                              >
+                                {b.latitude != null && b.longitude != null ? 'ตั้งค่าแล้ว · แก้ไข' : 'ยังไม่ตั้งพิกัด'}
                               </Button>
                             </td>
                             <td>
@@ -842,6 +859,50 @@ export function AdminHub({
                 disabled={busy}
                 onClick={() => setBranch(null)}
               >
+                ยกเลิก
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {locBranch && (
+        <Modal
+          title={`พิกัดสาขา: ${locBranch.code}`}
+          isOpen
+          onClose={() => setLocBranch(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const lat = locLat.trim();
+              const lng = locLng.trim();
+              void save(
+                () =>
+                  api(`/branches/${encodeURIComponent(locBranch.id)}/location`, 'PUT', {
+                    latitude: lat ? Number(lat) : null,
+                    longitude: lng ? Number(lng) : null,
+                  }),
+                () => setLocBranch(null),
+              );
+            }}
+          >
+            <Notice>
+              ใช้เรียงสาขาที่ใกล้ที่สุดในหน้า "ตรวจราคา/สต็อก" (เปิด Google Maps กดค้างที่ร้านเพื่อคัดลอกละติจูด,ลองจิจูด)
+              ปล่อยว่างทั้งสองช่องเพื่อล้างพิกัด ตั้งค่าได้แม้สาขาซิงก์จาก ERP
+            </Notice>
+            <label>
+              ละติจูด (เช่น 13.7563)
+              <input inputMode="decimal" value={locLat} onChange={(e) => setLocLat(e.target.value)} />
+            </label>
+            <label>
+              ลองจิจูด (เช่น 100.5018)
+              <input inputMode="decimal" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
+            </label>
+            <div className="actions">
+              <Button type="submit" disabled={busy}>
+                บันทึก
+              </Button>
+              <Button variant="secondary" disabled={busy} onClick={() => setLocBranch(null)}>
                 ยกเลิก
               </Button>
             </div>

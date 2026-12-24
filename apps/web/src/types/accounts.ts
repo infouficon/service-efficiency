@@ -25,6 +25,9 @@ export interface ManagedBranch {
   active: boolean;
   /** The address the receipt's QR opens (F10). Set by ADMIN, also on ERP-managed branches. */
   registrationUrl?: string | null;
+  /** D221: the branch's position for the nearest-branch order of the stock check; null = not set */
+  latitude?: number | null;
+  longitude?: number | null;
   erpBranchId?: number | null;
 }
 /** The roles an account can be given. D105: no CASHIER (the cashiers work in U•POS; old accounts keep it in the database). */

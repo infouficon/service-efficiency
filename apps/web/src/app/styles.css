@@ -6811,3 +6811,7 @@ input[aria-invalid='true'] {
   .cov-step { grid-template-columns: 1fr 64px; }
   .cov-step-bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* D221: stock check page */
+.stock-check-result table { width: 100%; margin-top: 12px; }
+.stock-check-has td { background: rgba(46, 160, 67, 0.1); }

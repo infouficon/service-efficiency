@@ -12,6 +12,7 @@ import { SettingsModule } from './settings/settings.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SurveysModule } from './surveys/surveys.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { StockCheckModule } from './stock-check/stock-check.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReportsModule } from './reports/reports.module';
 import { Module } from '@nestjs/common';
@@ -35,6 +36,7 @@ import { HealthController } from './health.controller';
     SessionsModule,
     SurveysModule,
     RecommendationsModule,
+    StockCheckModule,
     RealtimeModule,
     ReportsModule,
     ConfigModule.forRoot({

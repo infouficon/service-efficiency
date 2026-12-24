@@ -286,6 +286,32 @@ export class ProductsService implements OnModuleInit {
       .filter((p) => p.models.length > 0);
   }
 
+  /**
+   * D221: the units of one SKU in every branch (same number the branch's own screen shows: ERP minus promised units,
+   * or the manual stock). Read only; used by the stock check, which lists the branches nearest first.
+   */
+  async stockAcrossBranches(skuId: string): Promise<
+    { branchId: string; stock: number; source: 'unlimited' | 'erp' | 'manual'; asOf: Date | null }[]
+  > {
+    const rows = await this.prisma.branchInventory.findMany({ where: { skuId, active: true } });
+    if (rows.length === 0) return [];
+    const erpOn = this.erpOn();
+    const unlimited = await this.settings.stockUnlimited();
+    const reservations = erpOn
+      ? await this.loadReservations(undefined, this.oldestAsOf(rows))
+      : new Map<string, Reservation[]>();
+    const settledAt = erpOn ? await deltaSettledAt(this.prisma, this.config) : null;
+    return rows.map((inv) => {
+      const available = erpOn ? availableUnits(inv, reservations, new Date(), settledAt) : null;
+      return {
+        branchId: inv.branchId,
+        stock: available ?? inv.stock,
+        source: unlimited ? ('unlimited' as const) : available != null ? ('erp' as const) : ('manual' as const),
+        asOf: inv.erpAsOf ?? null,
+      };
+    });
+  }
+
   async findAll() {
     const products = await this.prisma.product.findMany({
       where: { active: true, category: { in: await this.activeCategoryNames() } },

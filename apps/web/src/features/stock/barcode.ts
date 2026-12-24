@@ -34,3 +34,20 @@ export async function makeDetector(): Promise<Detector> {
   }
   return new ZXingDetector({ formats: [...FORMATS] });
 }
+
+/** D221: the barcodes on a product box or price tag (EAN/UPC), for the stock check. */
+const PRODUCT_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'] as const;
+
+export async function makeProductDetector(): Promise<Detector> {
+  const Native = (globalThis as { BarcodeDetector?: NativeDetector }).BarcodeDetector;
+  if (Native) {
+    try {
+      const supported = await Native.getSupportedFormats();
+      const formats = PRODUCT_FORMATS.filter((f) => supported.includes(f));
+      if (formats.includes('ean_13')) return new Native({ formats });
+    } catch {
+      // fall back to zxing-wasm
+    }
+  }
+  return new ZXingDetector({ formats: [...PRODUCT_FORMATS] });
+}

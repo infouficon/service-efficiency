@@ -25,8 +25,10 @@ import {
   PanelLeftOpen,
   ClipboardCheck,
   BarChart3,
+  ScanBarcode,
 } from 'lucide-react';
 import { Button, Notice } from '../components/ui';
+import { StockCheckPage } from '../features/stockcheck/StockCheckPage';
 import type { AppView, MockSession, MockUser } from '../types/session';
 import type { Account } from '../types/accounts';
 import { StaffWorkspace } from '../features/session/StaffWorkspace';
@@ -69,6 +71,7 @@ function parseHashView(hash: string): AppView | null {
     'surveys',
     'logs',
     'dashboard',
+    'stockcheck',
     'products',
     'admin',
   ];
@@ -463,6 +466,14 @@ export function App({
               )}
             </button>
           )}
+
+          <button
+            className={view === 'stockcheck' ? 'nav-active' : ''}
+            onClick={() => handleSelectView('stockcheck')}
+            title="ตรวจราคา/สต็อก"
+          >
+            <ScanBarcode size={18} /> <span>ตรวจราคา/สต็อก</span>
+          </button>
 
           {canAccessStaff && (
             <button
@@ -991,6 +1002,8 @@ export function App({
           )}
 
           {view === 'dashboard' && canAccessAdmin && <CoverageDashboard user={user} />}
+
+          {view === 'stockcheck' && <StockCheckPage />}
 
           {view === 'admin' && canAccessAdmin && (
             <AdminHub

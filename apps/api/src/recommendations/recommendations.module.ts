@@ -9,6 +9,7 @@ import { RecommendationsService } from './recommendations.service';
 @Module({
   imports: [AccountsModule, SessionsModule],
   controllers: [RecommendationsController, CustomerLookupController],
+  exports: [FloorAssistClient],
   providers: [FloorAssistClient, RecommendationsService, CustomerHistoryService],
 })
 export class RecommendationsModule {}

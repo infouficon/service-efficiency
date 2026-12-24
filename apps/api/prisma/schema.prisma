@@ -112,6 +112,9 @@ model Branch {
   erpBranchId Int?           @unique
   // F10: the address the receipt's QR code opens (customer registration), one per branch; set by ADMIN, also on ERP branches
   registrationUrl String?    @db.VarChar(512)
+  // D221: the branch's position (decimal degrees), set by ADMIN for every branch, also ERP ones; both null = not set
+  latitude  Float?
+  longitude Float?
   staff    Staff[]
   sessions CustomerSession[]
   inventory BranchInventory[]

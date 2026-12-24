@@ -21,6 +21,7 @@ import { OtpService } from './otp.service';
 import { SESSION_MS } from './password';
 import {
   BranchDto,
+  BranchLocationDto,
   BranchRegistrationDto,
   ChangePasswordDto,
   LoginDto,
@@ -216,6 +217,14 @@ export class AccountsController {
     @Body() body: BranchRegistrationDto,
   ) {
     return this.accounts.setBranchRegistrationUrl(token(request), id, body.url);
+  }
+  /** D221: set or clear a branch's position (ADMIN). */
+  @Put('branches/:id/location') setLocation(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() body: BranchLocationDto,
+  ) {
+    return this.accounts.setBranchLocation(token(request), id, body.latitude, body.longitude);
   }
   @Get('admin/audit-logs')
   async getAuditLogs(

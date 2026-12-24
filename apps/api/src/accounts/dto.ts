@@ -5,11 +5,14 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsUrl,
   Matches,
+  Max,
+  Min,
   MaxLength,
   MinLength,
   ValidateIf,
@@ -97,4 +100,19 @@ export class OtpVerifyDto {
 /** ADMIN: a test LINE message to the person with this Staff ID (D113) */
 export class LineTestDto {
   @IsString() @MinLength(1) @MaxLength(64) staffId!: string;
+}
+
+/** D221: where a branch is. Both set, or both `null` to clear. */
+export class BranchLocationDto {
+  @ValidateIf((_object, value) => value !== null)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude!: number | null;
+
+  @ValidateIf((_object, value) => value !== null)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude!: number | null;
 }

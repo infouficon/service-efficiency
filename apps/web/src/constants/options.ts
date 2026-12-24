@@ -61,8 +61,11 @@ export const changeReasons = [
   'ต้องการเปลี่ยนรุ่น สี หรือ ความจุ',
   'พนักงานเลือกสินค้าผิดพลาด',
 ] as const;
+/** D224: the reason staff pick when the customer leaves because the product is not there (the server knows it by this text). */
+export const OUT_OF_STOCK_REASON = 'ไม่มีสินค้า/สินค้าหมด';
 export const cancelReasons = [
   'ราคา',
+  OUT_OF_STOCK_REASON,
   'สินค้าไม่ตรงความต้องการ',
   ...changeReasons,
   'รอนาน',

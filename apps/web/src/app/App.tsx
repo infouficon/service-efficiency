@@ -26,8 +26,10 @@ import {
   ClipboardCheck,
   BarChart3,
   ScanBarcode,
+  UserCheck,
 } from 'lucide-react';
 import { Button, Notice } from '../components/ui';
+import { PreInterestPage } from '../features/preinterest/PreInterestPage';
 import { StockCheckPage } from '../features/stockcheck/StockCheckPage';
 import type { AppView, MockSession, MockUser } from '../types/session';
 import type { Account } from '../types/accounts';
@@ -72,6 +74,7 @@ function parseHashView(hash: string): AppView | null {
     'logs',
     'dashboard',
     'stockcheck',
+    'preinterest',
     'products',
     'admin',
   ];
@@ -82,6 +85,12 @@ function isViewAllowed(v: AppView, u: MockUser): boolean {
   if (v === 'staff') return u.roles.includes('STAFF');
   if (v === 'stock') return u.roles.includes('STOCK');
   if (v === 'surveys')
+    return (
+      u.roles.includes('STAFF') ||
+      u.roles.includes('ADMIN') ||
+      u.roles.includes('MANAGER')
+    );
+  if (v === 'preinterest')
     return (
       u.roles.includes('STAFF') ||
       u.roles.includes('ADMIN') ||
@@ -474,6 +483,16 @@ export function App({
           >
             <ScanBarcode size={18} /> <span>ตรวจราคา/สต็อก</span>
           </button>
+
+          {(canAccessStaff || canAccessAdmin) && (
+            <button
+              className={view === 'preinterest' ? 'nav-active' : ''}
+              onClick={() => handleSelectView('preinterest')}
+              title="ลูกค้ารอสินค้า"
+            >
+              <UserCheck size={18} /> <span>ลูกค้ารอสินค้า</span>
+            </button>
+          )}
 
           {canAccessStaff && (
             <button
@@ -1004,6 +1023,8 @@ export function App({
           {view === 'dashboard' && canAccessAdmin && <CoverageDashboard user={user} />}
 
           {view === 'stockcheck' && <StockCheckPage />}
+
+          {view === 'preinterest' && (canAccessStaff || canAccessAdmin) && <PreInterestPage />}
 
           {view === 'admin' && canAccessAdmin && (
             <AdminHub

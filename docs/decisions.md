@@ -3771,3 +3771,15 @@ Owner question via `/grill-me`: "ทำไมสแกนได้แต่เ�
 3. **Result:** FileMaker's UPC finds the SES SKU, so the page shows the same price, promotion and per-branch stock as a UPC scan, plus "เครื่อง SN … อยู่ที่สาขา X สถานะ Y", and that branch's row is highlighted ("เครื่องนี้อยู่ที่นี่"). A unit that is in another branch or not ready is said as it is.
 4. **When it cannot be asked** (check off, quiet window, timeout, a role that may not, or FileMaker does not know the serial): "ค้นด้วย Serial ไม่ได้ตอนนี้ (reason) / ไม่พบ Serial ใน FileMaker, scan the UPC on the box instead". The product is never guessed. A UPC FileMaker gives that SES has no SKU for says "not found" and still shows where the unit is.
 5. The camera hint now reads "UPC หรือ Serial/IMEI"; the box's serial barcode is Code 128, already among the formats (not yet tried on a real phone).
+
+## D224 — Pre-interested: customers who wait for a product that was missing (2026-12-24)
+
+Owner instruction via `/grill-me`: when the customer does not buy because the product is missing or sold out, staff can record the customer's first name, last name, phone and e-mail so they can be contacted when it is back. All seven proposed answers accepted.
+
+1. **When:** an order ended `OUT_OF_STOCK` (STOCK pressed "out of stock"), or ended `CUSTOMER_CANCELLED` / `NOT_BUY` with the new reason "ไม่มีสินค้า/สินค้าหมด" (added to the cancel reasons; the server recognises it by that text). The card "ลูกค้าอยากได้เมื่อมีสินค้า?" appears on the order's finished screen. A partial out-of-stock (the customer goes on with the rest) is not covered: the missing items leave the order, so there is nothing to link to (OQ-20).
+2. **Who and whether:** STAFF of the order's branch (ADMIN any branch) fills it in. Optional: "ข้าม ไม่ขอเก็บข้อมูล" or simply leaving changes nothing in how the order closes. One record per order.
+3. **Fields:** first name, last name, phone (normalised; the order's phone is the default) required; e-mail (format checked) and a short note optional. The products wanted are copied from the order by the server (SKU code and name), never typed.
+4. **Consent:** the box "ลูกค้ายินยอมให้ร้านติดต่อกลับเรื่องสินค้านี้" must be ticked; the server also refuses without it and stamps `consentAt` with its own clock. The wording is a plain placeholder, not legal text (OQ-20).
+5. **After saving:** no message is sent and nothing watches the stock (separate job if wanted). New navbar view "ลูกค้ารอสินค้า" lists the records with a filter (รอติดต่อ / ติดต่อแล้ว / ปิดเรื่อง / ทั้งหมด); staff change the status by hand, stamped with who and when by the server.
+6. **Who sees it:** STAFF only their branch; ADMIN and MANAGER all branches; STOCK and other roles none. The data is not written to logs and is not in the Session Logs CSV.
+7. **Storage:** table `PreInterest` (migration `202612240002_pre_interest`), one row per session, `onDelete` cascade with the session.

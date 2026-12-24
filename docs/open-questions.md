@@ -91,3 +91,10 @@ latest FileMaker answer is `CANCELLED (บิลพัก)`, ask for confirmatio
 
 1. ADMIN has to enter the latitude and longitude of every branch (Admin → branches → "พิกัด"; a Google Maps link can be pasted, D222); until then the nearest-branch order only works for branches with a position, and the rest are listed last. Who enters them, and should they come from the ERP instead?
 2. Distance is a straight line, not the drive time. Is that enough for staff to choose which branch to call?
+
+## OQ-20 — Pre-interested customers (D224)
+
+1. The consent line in the form is a neutral placeholder. Who approves the wording (PDPA), and how long may the name, phone and e-mail be kept after the product is back or the customer is not reached?
+2. Nothing contacts the customer or watches the stock yet. Should SES tell staff when a waited-for product is back in their branch (and by what channel)?
+3. When only some items are out of stock and the customer goes on with the rest, the missing items leave the order, so no pre-interested record can be made for them. Should that case be covered, and how?
+4. Is the "ไม่มีสินค้า/สินค้าหมด" cancel reason also wanted in the survey and reports as its own reason?

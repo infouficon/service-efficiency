@@ -42,6 +42,7 @@ import {
 } from './SelectionEditor';
 import { Summary } from './Summary';
 import { fmpAlert, fmpStatusText } from './fmpStatusText';
+import { PreInterestCard } from '../preinterest/PreInterestCard';
 import { ReasonForm } from './ReasonForm';
 import { ReturnToStockForm } from './ReturnToStockForm';
 import { WalkInForm } from './WalkInForm';
@@ -1473,6 +1474,9 @@ export function StaffWorkspace({
                           <p>ผู้ยกเลิก: {activeSession.cancelledBy}</p>
                         )}
                         <Summary session={activeSession} />
+                        {activeSession.id && (
+                          <PreInterestCard sessionId={activeSession.id} phone={activeSession.phone} />
+                        )}
                         {canRebuy(activeSession) && (
                           <div className="rebuy-box">
                             <p>

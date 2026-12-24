@@ -12,6 +12,7 @@ import { SettingsModule } from './settings/settings.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SurveysModule } from './surveys/surveys.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { PreInterestModule } from './pre-interest/pre-interest.module';
 import { StockCheckModule } from './stock-check/stock-check.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReportsModule } from './reports/reports.module';
@@ -37,6 +38,7 @@ import { HealthController } from './health.controller';
     SurveysModule,
     RecommendationsModule,
     StockCheckModule,
+    PreInterestModule,
     RealtimeModule,
     ReportsModule,
     ConfigModule.forRoot({

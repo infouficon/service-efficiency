@@ -118,6 +118,7 @@ model Branch {
   staff    Staff[]
   sessions CustomerSession[]
   inventory BranchInventory[]
+  preInterests PreInterest[]
 }
 
 /**
@@ -552,6 +553,7 @@ model CustomerSession {
   burnPoints  SessionBurnPoint[]
   payments        SessionPayment[]
   events          SessionEvent[]
+  preInterest     PreInterest?
   surveyResponses SurveyResponse[]
 
   @@index([branchId])
@@ -756,4 +758,37 @@ model SurveyResponse {
   @@index([sessionId])
   @@index([sessionId, target, productName])
   @@index([target, createdAt])
+}
+
+enum PreInterestStatus {
+  WAITING
+  CONTACTED
+  CLOSED
+}
+
+// D224: a customer who did not buy because the product was not there / sold out and asked to be contacted when it is back.
+// One per session. Personal data: shown only to the branch's STAFF and to ADMIN/MANAGER, never in logs or the Session Logs CSV.
+model PreInterest {
+  id        String            @id @default(uuid()) @db.VarChar(36)
+  sessionId String            @unique @db.VarChar(36)
+  session   CustomerSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  branchId  String            @db.VarChar(36)
+  branch    Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  firstName String            @db.VarChar(100)
+  lastName  String            @db.VarChar(100)
+  phone     String            @db.VarChar(32)
+  email     String?           @db.VarChar(191)
+  note      String?           @db.VarChar(300)
+  // what the customer wanted: the products of the session at that moment ([{ sku, name }]), copied so it stays readable
+  items     Json
+  // the customer agreed to be contacted about it; server time
+  consentAt DateTime          @db.DateTime(3)
+  status    PreInterestStatus @default(WAITING)
+  createdBy String            @db.VarChar(64)
+  createdAt DateTime          @default(now()) @db.DateTime(3)
+  statusBy  String?           @db.VarChar(64)
+  statusAt  DateTime?         @db.DateTime(3)
+
+  @@index([branchId, status])
+  @@index([createdAt])
 }

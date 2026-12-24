@@ -613,6 +613,14 @@ export class SessionsService {
           .trim(),
       );
 
+      // D226: "อื่นๆ" of Step 1; the accessory detail is optional and only counts together with the tile
+      const interestedOther = dto.interestedOther === true;
+      const otherAccessories = interestedOther
+        ? (dto.accessories ?? []).filter((a) => a.accessoryName.trim() && a.quantity > 0)
+        : [];
+
+      const interestedLabels = interestedOther ? [...interestedProducts, 'อื่นๆ'] : interestedProducts;
+
       return tx.customerSession.create({
         data: {
           reference,
@@ -634,6 +642,15 @@ export class SessionsService {
                 })),
               }
             : undefined,
+          accessories:
+            otherAccessories.length > 0
+              ? {
+                  create: otherAccessories.map((a) => ({
+                    accessoryName: a.accessoryName.trim(),
+                    quantity: a.quantity,
+                  })),
+                }
+              : undefined,
           events: {
             create: [
               {
@@ -642,12 +659,20 @@ export class SessionsService {
                 createdAt: now,
                 metadata: {
                   phone: normalizedPhone,
+                  ...(interestedOther
+                    ? {
+                        interestedOther: true,
+                        interestedOtherAccessories: otherAccessories.map((a) => `${a.accessoryName.trim()} × ${a.quantity}`),
+                        interestedProducts: interestedLabels,
+                        interestedProduct: interestedLabels.join('; '),
+                      }
+                    : {}),
                   ...(resolvedInitialSkus.length > 0
                     ? {
                         interestedSkuIds: resolvedInitialSkus.map((s) => s.id),
                         interestedSkuId: resolvedInitialSkus[0]?.id,
-                        interestedProducts,
-                        interestedProduct: interestedProducts.join('; '),
+                        interestedProducts: interestedLabels,
+                        interestedProduct: interestedLabels.join('; '),
                       }
                     : {}),
                   ...(dto.currentAppleDevices !== undefined

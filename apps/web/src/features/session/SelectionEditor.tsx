@@ -72,6 +72,7 @@ import {
   fetchProductsApi,
 } from '../../services/sessionApi';
 import { AccessoryCategoryPicker } from './AccessoryCategoryPicker';
+import { accessoryCategoryNamesOf, buildAccessoryGroups } from './accessoryGroups';
 
 /** Product pictures of the category tiles (Icons8, see D79 for the licence); a category without one gets a plain icon. */
 const CATEGORY_PICTURES: Record<string, string> = {
@@ -340,12 +341,10 @@ export function SelectionEditor({
   );
 
   // D152: Accessories list dynamically derived from real catalog products marked as accessory
-  const accessoryCategoryNames = useMemo<Set<string>>(() => {
-    if (categoryList && categoryList.length > 0) {
-      return new Set(categoryList.filter((c) => c.isAccessory).map((c) => c.name));
-    }
-    return new Set(['Accessories']);
-  }, [categoryList]);
+  const accessoryCategoryNames = useMemo<Set<string>>(
+    () => accessoryCategoryNamesOf(categoryList),
+    [categoryList],
+  );
 
   const selectedAccessoryEntries = useMemo(
     () => Object.entries(value.accessories).filter(([, qty]) => Number(qty) > 0),
@@ -367,67 +366,11 @@ export function SelectionEditor({
     return item?.product.product || item?.product.model || '';
   }, [value.items]);
 
-  // D188: Extract accessory groups directly from catalog products marked as accessory (Image 2)
-  const accessoryGroups = useMemo(() => {
-    if (!catalog || catalog.length === 0) return [];
-
-    const map = new Map<
-      string,
-      {
-        id: string;
-        name: string;
-        category?: Category;
-        products: CatalogProduct[];
-      }
-    >();
-
-    for (const p of catalog) {
-      const isAccy =
-        accessoryCategoryNames.has(p.category) ||
-        p.category.toLowerCase().includes('accy') ||
-        p.category.toLowerCase().includes('accessories');
-      if (!isAccy) continue;
-
-      const groupName = p.name.trim();
-      if (!groupName) continue;
-
-      const key = groupName.toLowerCase();
-      const existing = map.get(key);
-      if (existing) {
-        existing.products.push(p);
-      } else {
-        const matchingCat = categoryList?.find(
-          (c) =>
-            c.name.trim().toLowerCase() === key ||
-            (key.startsWith('ipad case') && c.name.toLowerCase().startsWith('ipad case')),
-        );
-        map.set(key, {
-          id: p.id,
-          name: groupName,
-          category: matchingCat ? { ...matchingCat, name: groupName } : undefined,
-          products: [p],
-        });
-      }
-    }
-
-    const list = Array.from(map.values()).map((g) => {
-      const modelNames = new Set<string>();
-      let skusCount = 0;
-      for (const prod of g.products) {
-        for (const m of prod.models || []) {
-          modelNames.add(m.name.trim().toLowerCase());
-          skusCount += m.skus?.length || 0;
-        }
-      }
-      return {
-        ...g,
-        modelsCount: modelNames.size,
-        skusCount,
-      };
-    });
-
-    return list.sort((a, b) => a.name.localeCompare(b.name, 'th'));
-  }, [catalog, accessoryCategoryNames, categoryList]);
+  // D188: accessory groups straight from the catalog products marked as accessory
+  const accessoryGroups = useMemo(
+    () => buildAccessoryGroups(catalog, accessoryCategoryNames, categoryList),
+    [catalog, accessoryCategoryNames, categoryList],
+  );
 
   const displayedAccessoryGroups = useMemo(() => {
     const q = accessorySearch.trim().toLowerCase();

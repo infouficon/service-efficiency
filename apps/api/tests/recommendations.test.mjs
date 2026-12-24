@@ -119,3 +119,13 @@ test('D219: no AppleCare card when Floor Assist has none for exactly this model'
   const result = await new RecommendationsService(sessions, client).forSession({}, 's1');
   assert.deepEqual(result.groups[0].cards.map((c) => c.id), ['iphone-case']);
 });
+
+test('D226: the AppleCare of a model Floor Assist spells differently is found; a near model still is not', async () => {
+  const { modelKey } = await import('../dist/recommendations/recommendations.service.js');
+  assert.equal(modelKey('MacBook Air (M3) 13"'), modelKey('13 inch MacBook Air (M3)'));
+  assert.equal(modelKey('iPad Air (M2) 11"'), modelKey('iPad Air 11-inch (M2)'));
+  assert.equal(modelKey('Apple Watch Series 10 (GPS)'), modelKey('Apple Watch Series 10'));
+  assert.notEqual(modelKey('iPhone 17 Pro'), modelKey('iPhone 17 Pro Max'));
+  assert.notEqual(modelKey('MacBook Air (M3) 13"'), modelKey('MacBook Air (M3) 15"'));
+  assert.notEqual(modelKey('iPad Air (M2) 11"'), modelKey('iPad Air (M2) 13"'));
+});

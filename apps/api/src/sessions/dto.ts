@@ -70,6 +70,19 @@ export const STEP_ACTIONS = [
 
 export type StepAction = (typeof STEP_ACTIONS)[number];
 
+/** D226: one accessory named at Step 1 under "อื่นๆ". */
+export class InterestedAccessoryDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  accessoryName!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  quantity!: number;
+}
+
 export class CreateSessionDto {
   @IsOptional()
   @IsString()
@@ -106,6 +119,18 @@ export class CreateSessionDto {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   skuIds?: string[];
+
+  /** D226: Step 1's 9th tile "อื่นๆ". Its accessory detail is optional; without it only the word is kept. */
+  @IsOptional()
+  @IsBoolean()
+  interestedOther?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => InterestedAccessoryDto)
+  accessories?: InterestedAccessoryDto[];
 }
 
 /** D92: the serial numbers scanned for one main product (`itemId` = the SessionItem), exactly `quantity` of them. */

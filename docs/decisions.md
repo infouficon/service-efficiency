@@ -3792,3 +3792,16 @@ Owner instruction via `/grill-me`: "ส่วน ลูกค้ารอสิ�
 2. **Order:** after the cancel is confirmed the pre-interested form opens by itself; when it is saved, or skipped, the NOT_BUY survey opens. The card on the finished screen stays, so a customer skipped now can still be noted later.
 3. **Never blocks:** closing the form (skip button, X, Esc, backdrop) counts as skipping: nothing is saved and the survey opens. A failed save keeps the form open with the error, and "ข้าม" works every time.
 4. **Not changed:** a survey opened later from the "แบบสำรวจ" list has no pre-interested form in front of it; the form is part of the cancel moment only.
+
+## D226 — Step 1 has a 9th tile "อื่นๆ"; Step 3's AppleCare finds a model spelled differently (2026-12-24)
+
+Owner via `/grill-me`: "ใน step 1 ตอนนี้มี 8 หมวดหมู่ ให้เพิ่มหมวดที่ 9 เป็น อื่นๆ แล้วขึ้น Accessories ให้เลือกได้ ... ไม่บังคับ หากไม่เลือก ก็เก็บแค่อื่นๆ" and "สินค้าแรกที่แนะนำเป็น apple care แล้วตามด้วยสินค้าที่ส่ง api มา". Extends D131–D133 and D219.
+
+Decisions:
+1. **The tile:** "อื่นๆ" is built into the Step 1 page (`WalkInForm`), not a row of the category table (D72), so ADMIN has nothing to set up. It is shown next to the 8 category tiles while it is not chosen yet.
+2. **Detail is optional:** picking it opens the same accessory groups and picker as Step 3 (`AccessoryCategoryPicker`). "ยืนยัน อื่นๆ" works with nothing picked: only the word is kept. It sits beside the (up to 3) main products and does not use one of the three slots; the "next" button works with the tile alone.
+3. **What is saved:** `POST /sessions` takes `interestedOther: true` and an optional `accessories[]` (name, quantity 1–99, at most 30). The accessories become the session's accessories (the same rows Step 3 shows) only when the tile was chosen; sent without it they are ignored. The `SESSION_CREATED` event carries `interestedOther`, `interestedOtherAccessories` and "อื่นๆ" in `interestedProducts` (the Session Logs column "สินค้าที่สนใจในขั้นตอนแรก"). No schema change. "อื่นๆ" is not a main product: no SKU, no stock, no Step 3 recommendation card, and it is not counted as a device in Coverage.
+4. **Where:** Step 1 only. Step 3 ("เลือกสินค้า") and the change-item dialog already have the Accessories section, so no tile there.
+5. **AppleCare:** the order (AppleCare+ of the exact model first, then Floor Assist's cards) was already D219. What changes is the match: SES and Floor Assist spell a model differently ("MacBook Air (M3) 13\"" / "13 inch MacBook Air (M3)", "iPad Air (M2) 11\"" / "iPad Air 11-inch (M2)", "Apple Watch Series 11 (GPS)" / "Apple Watch Series 11"). The match key keeps every word, the screen size and the chip, ignores punctuation, order and the words GPS/Cellular; it is still exact on all of that, so a near model (17 Pro vs 17 Pro Max, 11" vs 13") is never offered. When the first search (the SES name) finds none, a second one on the model family is made.
+
+Known limits: a Watch whose Floor Assist plan names the material ("Series 10 Aluminium") does not match the SES name "Series 10"; the tile is hidden once 3 main products are picked (the form says it is full); not clicked in a browser yet.

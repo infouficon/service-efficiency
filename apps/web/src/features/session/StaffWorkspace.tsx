@@ -47,6 +47,7 @@ import { asksPreInterestFirst } from '../preinterest/flow';
 import { ReasonForm } from './ReasonForm';
 import { ReturnToStockForm } from './ReturnToStockForm';
 import { WalkInForm } from './WalkInForm';
+import type { OtherInterest } from './otherInterest';
 import { ChangeItemModal } from './ChangeItemModal';
 import { SessionSurveyModal } from './SessionSurveyModal';
 import { ReceiptPrint, ReceiptSheet, nowText } from './Receipt';
@@ -378,7 +379,7 @@ export function StaffWorkspace({
     }
   };
 
-  const startNewWalkIn = async (pickedItems: Picked[] = []) => {
+  const startNewWalkIn = async (pickedItems: Picked[] = [], other: OtherInterest | null = null) => {
     setBusy(true);
     setError('');
     try {
@@ -389,6 +390,7 @@ export function StaffWorkspace({
         undefined,
         undefined,
         skuIds,
+        other ?? undefined,
       );
       newS.currentAppleDevices = undefined;
       setSelectedAppleDevices([]);
@@ -397,6 +399,9 @@ export function StaffWorkspace({
         ...prev,
         [newS.reference]: false,
       }));
+      if (other && Object.keys(other.accessories).length > 0) {
+        newS.selection = { ...newS.selection, accessories: { ...other.accessories } };
+      }
       if (pickedItems.length > 0) {
         newS.selection = {
           ...newS.selection,

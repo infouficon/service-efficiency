@@ -57,14 +57,15 @@ interface FaOpportunity {
 interface FaTaxonomies {
   taxonomies?: { taxonomy: string; group: string }[];
 }
+interface FaSearchResult {
+  upc: string;
+  product_name: string;
+  brand?: string;
+  taxonomy?: string;
+  price_sell?: number;
+}
 interface FaSearch {
-  results?: {
-    upc: string;
-    product_name: string;
-    brand?: string;
-    taxonomy?: string;
-    price_sell?: number;
-  }[];
+  results?: FaSearchResult[];
 }
 
 const SLOTS_PER_PRODUCT = 6;
@@ -76,11 +77,34 @@ const ADDITIONAL_GROUPS = new Set(['devices', 'apple_accessories']);
 const norm = (s: string) => s.trim().toLowerCase();
 
 const APPLECARE_TAXONOMY = 'Software & AppleCare';
-const normModel = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+/**
+ * D226: the same model is spelled differently in SES and in Floor Assist ("MacBook Air (M3) 13\"" / "13 inch MacBook Air (M3)",
+ * "iPad Air (M2) 11\"" / "iPad Air 11-inch (M2)"). The key keeps every word, the screen size and the chip, drops the
+ * punctuation, the "GPS"/"Cellular" words and the order; two names are the same model only when all of that is equal.
+ */
+export function modelKey(name: string): string {
+  const t = name
+    .toLowerCase()
+    .replace(/[\u2010-\u2015]/g, '-')
+    .replace(/(\d+(?:\.\d+)?)\s*-?\s*(?:inch|in)\b/g, '$1in ')
+    .replace(/(\d+(?:\.\d+)?)\s*"/g, '$1in ')
+    .replace(/[()+,]/g, ' ')
+    .split(/[\s/]+/)
+    .filter((w) => w && w !== 'gps' && w !== 'cellular' && w !== '-');
+  return t.sort().join(' ');
+}
+/** The family of a model for a broader search ("MacBook Air (M3) 13\"" -> "MacBook Air"). */
+function modelFamily(name: string): string {
+  return name
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\d+(?:\.\d+)?\s*(?:-?\s*inch|-?\s*in|")/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 /** "AppleCare+ for iPhone 17 Pro" / "AppleCare Protection Plan for …" -> the model that follows "for". */
 function appleCareModel(productName: string): string | null {
   const m = /^applecare\+?\s+(?:protection plan\s+)?for\s+(.+)$/i.exec(productName.trim());
-  return m ? normModel(m[1]) : null;
+  return m ? modelKey(m[1]) : null;
 }
 
 function currentDevicesOf(
@@ -261,22 +285,28 @@ export class RecommendationsService {
     productName: string,
   ): Promise<RecommendationCard | null> {
     try {
-      const found = await this.floorAssist.get<FaSearch>('/api/products/search', {
-        q: `AppleCare+ for ${productName}`,
-        limit: 24,
-      });
-      const variants = (found.results ?? [])
-        .filter(
-          (r) =>
-            r.taxonomy === APPLECARE_TAXONOMY &&
-            typeof r.price_sell === 'number' &&
-            appleCareModel(r.product_name) === normModel(productName),
-        )
-        .map((r) => ({
+      const wanted = modelKey(productName);
+      const isThis = (r: FaSearchResult) =>
+        r.taxonomy === APPLECARE_TAXONOMY &&
+        typeof r.price_sell === 'number' &&
+        appleCareModel(r.product_name) === wanted;
+      // the name as SES has it first; when Floor Assist spells it differently, a search on the family finds it
+      const queries = [`AppleCare+ for ${productName}`];
+      const family = modelFamily(productName);
+      if (family && family !== productName) queries.push(`AppleCare+ for ${family}`);
+      let variants: { skuCode: string; name: string; price: number }[] = [];
+      for (const q of queries) {
+        const found = await this.floorAssist.get<FaSearch>('/api/products/search', {
+          q,
+          limit: q === queries[0] ? 24 : 60,
+        });
+        variants = (found.results ?? []).filter(isThis).map((r) => ({
           skuCode: r.upc,
           name: r.product_name,
           price: r.price_sell as number,
         }));
+        if (variants.length > 0) break;
+      }
       if (variants.length === 0) return null;
       return {
         id: 'applecare',

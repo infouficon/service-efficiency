@@ -294,6 +294,7 @@ export async function createWalkInApi(
   customerTypeId?: string,
   skuId?: string,
   skuIds?: string[],
+  other?: { accessories: Record<string, string> },
 ): Promise<MockSession> {
   const data = await api<ApiSession>('/sessions', 'POST', {
     branchId,
@@ -301,6 +302,16 @@ export async function createWalkInApi(
     customerTypeId,
     skuId,
     skuIds,
+    // D226: the "อื่นๆ" interest of Step 1, with the optional accessory detail
+    ...(other
+      ? {
+          interestedOther: true,
+          accessories: Object.entries(other.accessories).map(([accessoryName, qty]) => ({
+            accessoryName,
+            quantity: parseInt(qty, 10) || 1,
+          })),
+        }
+      : {}),
   });
   return mapApiSessionToMockSession(data);
 }

@@ -9,6 +9,9 @@ import {
 import { Button } from '../../components/ui';
 import { deviceCategories } from '../../constants/options';
 import { SkuPicker } from './SkuPicker';
+import { AccessoryCategoryPicker } from './AccessoryCategoryPicker';
+import { accessoryCategoryNamesOf, buildAccessoryGroups } from './accessoryGroups';
+import { OTHER_INTEREST, type OtherInterest } from './otherInterest';
 import { CategoryPicture, StockBadge } from './SelectionEditor';
 import {
   formatPrice,
@@ -62,12 +65,16 @@ export function WalkInForm({
   onSubmit,
 }: {
   busy: boolean;
-  onSubmit: (pickedItems: Picked[]) => void;
+  onSubmit: (pickedItems: Picked[], other: OtherInterest | null) => void;
 }) {
   const [catalog, setCatalog] = useState<CatalogProduct[] | null>(null);
   const [categoryList, setCategoryList] = useState<Category[] | null>(null);
   const [category, setCategory] = useState<string>('');
   const [selectedItems, setSelectedItems] = useState<Picked[]>([]);
+  // D226: the 9th tile "อื่นๆ"; its accessory detail is optional, left empty only the word is kept
+  const [other, setOther] = useState<OtherInterest | null>(null);
+  const [otherAccessories, setOtherAccessories] = useState<Record<string, string>>({});
+  const [otherGroupId, setOtherGroupId] = useState('');
   const [pickerRun, setPickerRun] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [duplicateWarning, setDuplicateWarning] = useState('');
@@ -110,6 +117,36 @@ export function WalkInForm({
         : deviceCategories,
     [categoryList],
   );
+
+  const accessoryGroups = useMemo(
+    () =>
+      buildAccessoryGroups(
+        catalog,
+        accessoryCategoryNamesOf(categoryList),
+        categoryList,
+      ),
+    [catalog, categoryList],
+  );
+  const otherOpen = category === OTHER_INTEREST;
+  const otherGroup = accessoryGroups.find((g) => g.id === otherGroupId);
+
+  const handleAddOtherAccessory = (itemKey: string) =>
+    setOtherAccessories((prev) => ({
+      ...prev,
+      [itemKey]: String((Number(prev[itemKey]) || 0) + 1),
+    }));
+
+  const handleConfirmOther = () => {
+    setOther({ accessories: otherAccessories });
+    setCategory('');
+    setOtherGroupId('');
+  };
+
+  const handleRemoveOther = () => {
+    setOther(null);
+    setOtherAccessories({});
+    setOtherGroupId('');
+  };
 
   const models = useMemo(
     () => modelChoices(catalog, category),
@@ -284,13 +321,68 @@ export function WalkInForm({
                   </button>
                 );
               })}
+              {!other && (
+                <button
+                  key={OTHER_INTEREST}
+                  type="button"
+                  className={`wizard-tile wizard-tile-category${otherOpen ? ' selected' : ''}`}
+                  aria-pressed={otherOpen}
+                  onClick={() => handleCategoryChange(OTHER_INTEREST)}
+                >
+                  <CategoryPicture cat="Accessories" size={64} />
+                  <strong>{OTHER_INTEREST}</strong>
+                </button>
+              )}
             </div>
 
             <div
               ref={skuPickerSectionRef}
               style={{ marginTop: '16px', scrollMarginTop: '16px' }}
             >
-              {category ? (
+              {otherOpen ? (
+                <div className="walkin-other">
+                  <p className="muted picker-hint">
+                    เลือกรายละเอียด Accessories ได้ (ไม่บังคับ) หากไม่เลือก ระบบจะเก็บแค่ “{OTHER_INTEREST}”
+                  </p>
+                  <div className="wizard-tiles">
+                    {accessoryGroups.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className={`wizard-tile${otherGroupId === g.id ? ' selected' : ''}`}
+                        aria-pressed={otherGroupId === g.id}
+                        onClick={() => setOtherGroupId(otherGroupId === g.id ? '' : g.id)}
+                      >
+                        <strong>{g.name}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  {otherGroup && (
+                    <AccessoryCategoryPicker
+                      key={otherGroup.id}
+                      category={{
+                        id: otherGroup.category?.id || otherGroup.id,
+                        name: otherGroup.name,
+                        active: true,
+                        position: otherGroup.category?.position ?? 0,
+                        isAccessory: true,
+                        erpManaged: otherGroup.category?.erpManaged ?? false,
+                        attributes: otherGroup.category?.attributes,
+                      }}
+                      products={otherGroup.products}
+                      cartAccessories={otherAccessories}
+                      onAddAccessory={handleAddOtherAccessory}
+                    />
+                  )}
+                  <div className="picker-actions" style={{ marginTop: '12px' }}>
+                    <Button type="button" onClick={handleConfirmOther}>
+                      {Object.keys(otherAccessories).length > 0
+                        ? `ยืนยัน “${OTHER_INTEREST}” (${Object.keys(otherAccessories).length} รายการ)`
+                        : `ยืนยัน “${OTHER_INTEREST}” (ไม่ระบุรายละเอียด)`}
+                    </Button>
+                  </div>
+                </div>
+              ) : category ? (
                 <SkuPicker
                   key={`${category}:${pickerRun}`}
                   models={models}
@@ -365,7 +457,43 @@ export function WalkInForm({
           )}
         </div>
 
-        {selectedItems.length === 0 ? (
+        {other && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '10px 12px',
+              marginBottom: '10px',
+              borderRadius: '8px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+            }}
+          >
+            <div>
+              <strong>{OTHER_INTEREST}</strong>
+              <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                {Object.keys(other.accessories).length > 0
+                  ? Object.entries(other.accessories)
+                      .map(([name, qty]) => `${name} × ${qty}`)
+                      .join(', ')
+                  : 'ไม่ระบุรายละเอียด'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRemoveOther}
+              title={`ลบ ${OTHER_INTEREST}`}
+              aria-label={`ลบ ${OTHER_INTEREST}`}
+              disabled={busy}
+              style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        )}
+        {selectedItems.length === 0 && !other ? (
           <div
             style={{
               marginTop: '12px',
@@ -390,7 +518,7 @@ export function WalkInForm({
               เลือกสินค้าที่ลูกค้าสนใจ (สูงสุด 3 รายการ)
             </div>
           </div>
-        ) : (
+        ) : selectedItems.length === 0 ? null : (
           <div
             style={{
               display: 'grid',
@@ -541,9 +669,9 @@ export function WalkInForm({
         }}
       >
         <div style={{ fontSize: '0.9rem', color: '#64748b' }}>
-          {selectedItems.length > 0 ? (
+          {selectedItems.length > 0 || other ? (
             <span>
-              พร้อมเริ่มบริการด้วย <strong>{selectedItems.length}</strong>{' '}
+              พร้อมเริ่มบริการด้วย <strong>{selectedItems.length + (other ? 1 : 0)}</strong>{' '}
               รายการสินค้า
             </span>
           ) : (
@@ -553,8 +681,8 @@ export function WalkInForm({
         <Button
           type="button"
           size="lg"
-          disabled={selectedItems.length === 0 || busy}
-          onClick={() => onSubmit(selectedItems)}
+          disabled={(selectedItems.length === 0 && !other) || busy}
+          onClick={() => onSubmit(selectedItems, other)}
         >
           <span
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -571,8 +699,8 @@ export function WalkInForm({
         <Button
           type="button"
           size="lg"
-          disabled={selectedItems.length === 0 || busy}
-          onClick={() => onSubmit(selectedItems)}
+          disabled={(selectedItems.length === 0 && !other) || busy}
+          onClick={() => onSubmit(selectedItems, other)}
           style={{ width: '100%', height: '48px', fontSize: '15px' }}
         >
           <span

@@ -13,3 +13,13 @@ test('D225: only the "no stock" cancel reason asks for the pre-interested form b
 test('D225: the reason is one of the cancel reasons staff can pick (the server knows it by the same text)', () => {
   assert.ok(cancelReasons.includes(OUT_OF_STOCK_REASON));
 });
+
+test('D227: the tabs count and filter the same rows, "ทั้งหมด" first', async () => {
+  const { countByFilter, filterRows, statusFilters } = await import('../src/features/preinterest/flow.ts');
+  const rows = [{ status: 'WAITING' }, { status: 'WAITING' }, { status: 'CONTACTED' }, { status: 'CLOSED' }];
+  assert.deepEqual(statusFilters, ['ALL', 'WAITING', 'CONTACTED', 'CLOSED']);
+  assert.deepEqual(countByFilter(rows), { ALL: 4, WAITING: 2, CONTACTED: 1, CLOSED: 1 });
+  assert.equal(filterRows(rows, 'WAITING').length, 2);
+  assert.equal(filterRows(rows, 'ALL').length, 4);
+  assert.deepEqual(countByFilter([]), { ALL: 0, WAITING: 0, CONTACTED: 0, CLOSED: 0 });
+});

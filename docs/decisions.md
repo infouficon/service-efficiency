@@ -3805,3 +3805,12 @@ Decisions:
 5. **AppleCare:** the order (AppleCare+ of the exact model first, then Floor Assist's cards) was already D219. What changes is the match: SES and Floor Assist spell a model differently ("MacBook Air (M3) 13\"" / "13 inch MacBook Air (M3)", "iPad Air (M2) 11\"" / "iPad Air 11-inch (M2)", "Apple Watch Series 11 (GPS)" / "Apple Watch Series 11"). The match key keeps every word, the screen size and the chip, ignores punctuation, order and the words GPS/Cellular; it is still exact on all of that, so a near model (17 Pro vs 17 Pro Max, 11" vs 13") is never offered. When the first search (the SES name) finds none, a second one on the model family is made.
 
 Known limits: a Watch whose Floor Assist plan names the material ("Series 10 Aluminium") does not match the SES name "Series 10"; the tile is hidden once 3 main products are picked (the form says it is full); not clicked in a browser yet.
+
+## D227 — Customers waiting for a product: status filter as segmented tabs with counts (2026-12-24)
+
+Owner via `/grill-me`, with a picture of STOCK's filter tabs: the status filter of the page "ลูกค้ารอสินค้า" should look like that.
+
+Decisions:
+1. **Look:** the same `queue-filter-tabs` / `tab-btn` styles STOCK's queue uses; no new CSS. Each tab shows its count in brackets.
+2. **Order:** "ทั้งหมด" first, then รอติดต่อ, ติดต่อแล้ว, ปิด (the status names are unchanged).
+3. **Data:** the page opens on "รอติดต่อ" as before, but loads every row once; the tabs count and filter in the page, so a count always matches its list and moves at once when a status is changed by hand. The API is unchanged (`GET /pre-interests` without a status already returns all).
